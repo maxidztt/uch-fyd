@@ -30,7 +30,9 @@ Los documentos originales están en `~/Descargas/` y no se duplican dentro de es
 
 ## Infraestructura local
 
-`compose.yaml` levanta PostgreSQL, RabbitMQ y Jaeger. Para desarrollo, copiá `.env.example` a `.env` y ejecutá `docker compose up -d`. Las credenciales incluidas son solo locales. La red Hardhat local se agrega con el worker de blockchain.
+`compose.yaml` levanta PostgreSQL, RabbitMQ, Mailpit y Jaeger. Para desarrollo, copiá `.env.example` a `.env` y ejecutá `docker compose up -d`. Las credenciales incluidas son solo locales. La red Hardhat local se agrega con el worker de blockchain.
+
+El stack completo y los comandos de inicialización están en [`STACK.md`](STACK.md).
 
 - RabbitMQ Management: <http://localhost:15672>
 - Jaeger: <http://localhost:16686>
