@@ -23,11 +23,13 @@ Desde la raíz del proyecto:
 ```bash
 mise trust
 mise install
-cp .env.example .env
+cp -n .env.example .env
 mise exec -- npm install
 ```
 
 Node 24 queda fijado en `.mise.toml`. `mise trust` autoriza mise a leer la configuración del proyecto; `mise install` instala la versión indicada. Si la terminal ya tiene mise activado, se pueden ejecutar los comandos npm directamente.
+
+El proyecto permite scripts de instalación solo para las versiones de `argon2` y `esbuild` que necesita la app. Si ya habías instalado antes de agregar esta aprobación, corré una vez `mise exec -- npm rebuild argon2 esbuild`. No uses `npm audit fix --force` sin revisar primero el detalle: puede instalar versiones principales fuera de los rangos declarados.
 
 ## Levantar dependencias locales
 
@@ -49,9 +51,31 @@ Servicios locales:
 
 Las credenciales de `.env.example` son únicamente para desarrollo local. No usar esos valores en la nube.
 
-## Ejecutar la aplicación
+## Inicializar Identidad (primera parte funcional)
 
-La primera etapa deja lista la infraestructura local. Los comandos `npm run dev:*` quedan disponibles a medida que se implemente cada servicio y su punto de entrada. El flujo completo será web + APIs + workers; todavía no se debe considerar la aplicación lista para uso hasta completar esas partes.
+Aplicá el esquema inicial una sola vez:
+
+```bash
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < db/migrations/001_initial_schema.sql
+```
+
+Generá claves JWT solo para desarrollo, creá el primer administrador y arrancá Identidad:
+
+```bash
+./docs/scripts/generate-dev-jwt-keys.sh
+./docs/scripts/bootstrap-admin.sh
+mise exec -- npm run dev:identity
+```
+
+En otra terminal, verificá que la API responde:
+
+```bash
+curl http://localhost:3001/health/ready
+```
+
+Rutas de Identidad: `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/admin/users` y `POST /api/v1/admin/users/:userId/activate`.
+
+La API de Identidad cubre registro pendiente de activación, login, renovación/cierre de sesión y activación por administrador. Los comandos de Catálogo, Pedidos, Notificaciones, IA y Blockchain se agregarán en sus respectivas partes; todavía no están listos para uso.
 
 Para detener los contenedores sin borrar los datos locales:
 

@@ -16,7 +16,8 @@
     "dev:catalog": "npm run dev --workspace=@uchfyd/catalog",
     "dev:commerce": "npm run dev --workspace=@uchfyd/commerce",
     "dev:notifications": "npm run dev --workspace=@uchfyd/notifications",
-    "dev:blockchain-audit": "npm run dev --workspace=@uchfyd/blockchain-audit"
+    "dev:blockchain-audit": "npm run dev --workspace=@uchfyd/blockchain-audit",
+    "bootstrap:admin": "tsx services/identity/src/bootstrap-admin.ts"
   },
   "devDependencies": {
     "@types/amqplib": "^0.10.7",
@@ -25,5 +26,9 @@
     "@types/pg": "^8.15.5",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0"
+  },
+  "allowScripts": {
+    "argon2@0.44.0": true,
+    "esbuild@0.28.2": true
   }
 }

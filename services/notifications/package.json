@@ -2,10 +2,11 @@
   "name": "@uchfyd/notifications",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "tsx watch src/worker.ts" },
+  "scripts": {
+    "dev": "tsx watch src/worker.ts"
+  },
   "dependencies": {
     "amqplib": "^0.10.8",
-    "nodemailer": "^7.0.0",
     "pg": "^8.0.0"
   }
 }

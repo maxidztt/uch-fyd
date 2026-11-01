@@ -17,9 +17,10 @@ CREATE TABLE identity.users (
     status text NOT NULL DEFAULT 'PENDING_ACTIVATION'
         CHECK (status IN ('PENDING_ACTIVATION', 'ACTIVE', 'DISABLED')),
     created_at timestamptz NOT NULL DEFAULT now(),
-    activated_at timestamptz,
-    UNIQUE (email)
+    activated_at timestamptz
 );
+
+CREATE UNIQUE INDEX users_email_lower_idx ON identity.users (lower(email));
 
 CREATE TABLE identity.refresh_tokens (
     id uuid PRIMARY KEY,

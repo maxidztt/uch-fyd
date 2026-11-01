@@ -4,5 +4,6 @@ coverage/
 .env
 .env.*
 !.env.example
+.dev-keys/
 .DS_Store
 *.log
