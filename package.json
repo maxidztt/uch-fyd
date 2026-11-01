@@ -1,0 +1,29 @@
+{
+  "name": "uch-fyd",
+  "private": true,
+  "workspaces": [
+    "apps/web",
+    "services/identity",
+    "services/catalog",
+    "services/commerce",
+    "services/notifications",
+    "services/blockchain-audit",
+    "packages/contracts"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev --workspace=@uchfyd/web",
+    "dev:identity": "npm run dev --workspace=@uchfyd/identity",
+    "dev:catalog": "npm run dev --workspace=@uchfyd/catalog",
+    "dev:commerce": "npm run dev --workspace=@uchfyd/commerce",
+    "dev:notifications": "npm run dev --workspace=@uchfyd/notifications",
+    "dev:blockchain-audit": "npm run dev --workspace=@uchfyd/blockchain-audit"
+  },
+  "devDependencies": {
+    "@types/amqplib": "^0.10.7",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.15.5",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  }
+}

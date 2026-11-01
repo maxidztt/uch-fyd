@@ -1,0 +1,13 @@
+{
+  "name": "@uchfyd/commerce",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "tsx watch src/server.ts" },
+  "dependencies": {
+    "@fastify/cors": "^11.0.0",
+    "amqplib": "^0.10.8",
+    "fastify": "^5.0.0",
+    "jsonwebtoken": "^9.0.0",
+    "pg": "^8.0.0"
+  }
+}
