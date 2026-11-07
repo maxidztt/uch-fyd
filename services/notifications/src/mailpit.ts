@@ -64,6 +64,34 @@ export async function sendOrderEmail(input: {
     HTML: html,
     Headers: { 'X-Event-ID': input.eventId },
   };
+  // Resend por API HTTP: Railway Hobby bloquea el SMTP saliente, pero HTTPS sí funciona.
+  if (process.env.RESEND_API_KEY) {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        // Evita enviar duplicados si el worker reintenta el mismo evento.
+        'idempotency-key': input.eventId,
+      },
+      body: JSON.stringify({
+        from: `${fromName} <${fromEmail}>`,
+        to: [input.recipientEmail],
+        subject: message.Subject,
+        text,
+        html,
+        headers: message.Headers,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const responseBody = await response.text();
+    if (!response.ok) throw new Error(`Resend respondió ${response.status}: ${responseBody.slice(0, 300)}`);
+    try {
+      return (JSON.parse(responseBody) as { id?: string }).id ?? null;
+    } catch {
+      return null;
+    }
+  }
   if (smtpTransport) {
     const info = await smtpTransport.sendMail({
       from: { name: fromName, address: fromEmail },

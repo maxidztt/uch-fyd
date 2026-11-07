@@ -43,7 +43,8 @@ Convenciones: `${{Postgres.DATABASE_URL}}` es la URL **interna** (usala en los s
 | `JWT_ISSUER` = `uch-fyd-identity` | x | x | x | | | | x | |
 | `ACCESS_TOKEN_TTL_SECONDS` = `900` | x | | | | | | | |
 | `OTEL_TRACES_ENABLED` = `false` | x | x | x | x | x | x | | |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` | | | | | x | | | |
+| `RESEND_API_KEY` (correo por API HTTP; recomendado en plan Hobby) | | | | | x | | | |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` (solo plan Pro) | | | | | x | | | |
 | `NOTIFICATION_FROM_EMAIL`, `NOTIFICATION_FROM_NAME` | | | | | x | | | |
 | `BLOCKCHAIN_RPC_URL` (RPC de Sepolia) | | | | | | x | | |
 | `BLOCKCHAIN_CONTRACT_ADDRESS` | | | | | | x | | |
@@ -61,7 +62,7 @@ Notas:
 - **`VITE_*` se leen en build time**: si cambian, hay que redeployar la web.
 - **RabbitMQ**: el código lee `RABBITMQ_URL` completa. Según la plantilla de RabbitMQ que uses en Railway, la variable puede llamarse distinto (`RABBITMQ_URL`, `RABBITMQ_PRIVATE_URL`, etc.); mirá las variables del servicio y ajustá la referencia. Formato esperado: `amqp://usuario:clave@host:5672`.
 - **Tracing**: `OTEL_TRACES_ENABLED=false` lo apaga. Si no lo definís, intenta exportar a localhost, falla en silencio (un warning cada 30 s) y no afecta a la operación.
-- **Correo**: con `SMTP_HOST` definido se envía por SMTP; sin él se usa Mailpit (solo dev). Ojo: Railway bloquea SMTP saliente (puertos 25/465/587) en los planes Free, Trial y Hobby; funciona en Pro. En un plan menor, el correo de pedidos fallará (los reintentos del worker quedan en la cola de fallos).
+- **Correo**: con `RESEND_API_KEY` se envía por la API HTTP de Resend (funciona en Hobby). Sin dominio verificado en Resend, el remitente debe ser `onboarding@resend.dev` y solo entrega a tu propio correo de la cuenta. Si no, con `SMTP_HOST` definido se envía por SMTP; sin él se usa Mailpit (solo dev). Ojo: Railway bloquea SMTP saliente (puertos 25/465/587) en los planes Free, Trial y Hobby; funciona en Pro. En un plan menor, el correo de pedidos fallará (los reintentos del worker quedan en la cola de fallos).
 - **Blockchain**: sin `BLOCKCHAIN_CONTRACT_ADDRESS` válida el worker queda esperando sin consumir eventos (no rompe).
 - **Rate limit de identity** usa la IP del request; detrás del proxy de Railway todas las IP son la del proxy. No se tocó (queda como mejora).
 
