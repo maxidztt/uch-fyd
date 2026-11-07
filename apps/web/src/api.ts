@@ -53,6 +53,27 @@ export type DemandForecast = {
   mae: number | null;
 };
 
+export type ActivityEvent = {
+  type: 'ORDER_CONFIRMED' | 'ORDER_CANCELLED';
+  eventId: string;
+  email: { status: 'PENDING' | 'SENT' | 'FAILED' | null; attempts: number | null; lastError: string | null; sentAt: string | null };
+  blockchain: { status: 'PENDING' | 'ANCHORED' | 'FAILED' | null; transactionHash: string | null; chainId: number | null; anchoredAt: string | null };
+};
+
+export type ActivityOrder = {
+  id: string;
+  status: 'CONFIRMED' | 'CANCELLED';
+  customerName: string;
+  customerEmail: string;
+  totalAmount: string;
+  currency: string;
+  createdAt: string;
+  cancelledAt: string | null;
+  traceId: string | null;
+  items: Array<{ name: string; quantity: number; unitPrice: string; lineTotal: string }>;
+  events: ActivityEvent[];
+};
+
 type ApiError = { error?: { code?: string; message?: string }; detail?: string };
 
 function getClientSessionId(): string {
@@ -135,6 +156,11 @@ export const ordersApi = {
     }, accessToken),
   cancel: (orderId: string, accessToken: string) =>
     request<{ order: Order; traceId: string }>(commerceBase, `/api/v1/orders/${orderId}/cancel`, { method: 'POST' }, accessToken),
+};
+
+export const adminOrdersApi = {
+  activity: (accessToken: string, limit = 100) =>
+    request<{ orders: ActivityOrder[] }>(commerceBase, `/api/v1/admin/orders?limit=${limit}`, {}, accessToken),
 };
 
 export const analyticsApi = {

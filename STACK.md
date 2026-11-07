@@ -116,6 +116,8 @@ curl http://localhost:3001/health/ready
 
 Rutas de Identidad: `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/admin/users` y `POST /api/v1/admin/users/:userId/activate`.
 
+Ruta de Comercio (admin, solo lectura): `GET /api/v1/admin/orders?limit=` (1..200, por defecto 100) devuelve los pedidos con artículos y, por evento, el estado del correo y del anclaje blockchain.
+
 La API de Identidad cubre registro pendiente de activación, login, renovación/cierre de sesión y activación por administrador.
 
 Con Identidad corriendo, abrí otra terminal e iniciá la web:

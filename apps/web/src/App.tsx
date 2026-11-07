@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import ActivityPanel from './ActivityPanel';
 import { analyticsApi, catalogApi, identityApi, inventoryApi, ordersApi, type DemandForecast, type Order, type Product, type Session, type User } from './api';
 
 const sessionStorageKey = 'uch-fyd.session.v1';
@@ -46,11 +47,24 @@ export default function App() {
     <div className="app-shell">
       <TopBar user={session.user} onSignOut={signOut} />
       {session.user.role === 'ADMIN' ? (
-        <><AdminDashboard session={session} /><AdminOrders session={session} /></>
+        <AdminArea session={session} />
       ) : (
         <CustomerDashboard session={session} />
       )}
     </div>
+  );
+}
+
+function AdminArea({ session }: { session: Session }) {
+  const [view, setView] = useState<'manage' | 'activity'>('manage');
+  return (
+    <>
+      <nav className="admin-nav" aria-label="Secciones de administración">
+        <button className={view === 'manage' ? 'auth-tab active' : 'auth-tab'} aria-current={view === 'manage' ? 'page' : undefined} onClick={() => setView('manage')}>Gestión</button>
+        <button className={view === 'activity' ? 'auth-tab active' : 'auth-tab'} aria-current={view === 'activity' ? 'page' : undefined} onClick={() => setView('activity')}>Actividad</button>
+      </nav>
+      {view === 'manage' ? <><AdminDashboard session={session} /><AdminOrders session={session} /></> : <ActivityPanel session={session} />}
+    </>
   );
 }
 

@@ -327,6 +327,74 @@ app.post<{ Params: { orderId: string } }>(
   },
 );
 
+// Panel de actividad (solo lectura): une pedidos con el estado del correo y del anclaje blockchain.
+// Lee entre esquemas (notifications y audit), aprobado en docs/decisiones-mvp.md.
+app.get<{ Querystring: { limit?: string } }>(
+  '/api/v1/admin/orders',
+  { preHandler: requireAdmin },
+  async (request, reply) => {
+    const rawLimit = request.query.limit;
+    const limit = rawLimit === undefined ? 100 : Number(rawLimit);
+    if (typeof rawLimit === 'string' && !/^\d+$/.test(rawLimit) || !Number.isInteger(limit) || limit < 1 || limit > 200) {
+      return sendError(reply, 400, 'INVALID_LIMIT', 'El límite debe ser un entero entre 1 y 200.');
+    }
+    try {
+      const ordersResult = await pool.query(
+        `SELECT id, status, customer_name_snapshot AS "customerName", customer_email_snapshot AS "customerEmail",
+                total_amount::text AS "totalAmount", currency::text AS currency,
+                created_at AS "createdAt", cancelled_at AS "cancelledAt", trace_id::text AS "traceId"
+         FROM commerce.orders ORDER BY created_at DESC LIMIT $1`, [limit],
+      );
+      const orderIds: string[] = ordersResult.rows.map(order => order.id);
+      if (orderIds.length === 0) return { orders: [] };
+
+      const itemsResult = await pool.query(
+        `SELECT order_id, product_name_snapshot AS name, quantity,
+                unit_price_snapshot::text AS "unitPrice", line_total::text AS "lineTotal"
+         FROM commerce.order_items WHERE order_id = ANY($1::uuid[]) ORDER BY product_code_snapshot`, [orderIds],
+      );
+      // Un evento por fila; el email y el anclaje quedan en NULL si todavía no se procesaron.
+      const eventsResult = await pool.query(
+        `SELECT e.aggregate_id AS order_id, e.event_type AS type, e.id AS "eventId",
+                d.status AS email_status, d.attempts AS email_attempts,
+                left(d.last_error, 300) AS email_last_error, d.sent_at AS email_sent_at,
+                a.status AS chain_status, a.transaction_hash AS chain_tx, a.chain_id::int AS chain_id,
+                a.anchored_at AS chain_anchored_at
+         FROM commerce.outbox_events e
+         LEFT JOIN notifications.deliveries d ON d.event_id = e.id
+         LEFT JOIN audit.blockchain_anchors a ON a.event_id = e.id
+         WHERE e.aggregate_id = ANY($1::uuid[]) AND e.event_type IN ('ORDER_CONFIRMED', 'ORDER_CANCELLED')
+         ORDER BY e.created_at`, [orderIds],
+      );
+
+      const itemsByOrder = new Map<string, unknown[]>();
+      for (const { order_id: orderId, ...item } of itemsResult.rows) {
+        itemsByOrder.set(orderId, [...(itemsByOrder.get(orderId) ?? []), item]);
+      }
+      const eventsByOrder = new Map<string, unknown[]>();
+      for (const row of eventsResult.rows) {
+        const event = {
+          type: row.type,
+          eventId: row.eventId,
+          email: { status: row.email_status, attempts: row.email_attempts, lastError: row.email_last_error, sentAt: row.email_sent_at },
+          blockchain: { status: row.chain_status, transactionHash: row.chain_tx, chainId: row.chain_id, anchoredAt: row.chain_anchored_at },
+        };
+        eventsByOrder.set(row.order_id, [...(eventsByOrder.get(row.order_id) ?? []), event]);
+      }
+      return {
+        orders: ordersResult.rows.map(order => ({
+          ...order,
+          items: itemsByOrder.get(order.id) ?? [],
+          events: eventsByOrder.get(order.id) ?? [],
+        })),
+      };
+    } catch (error) {
+      request.log.error({ err: error }, 'No se pudo leer el panel de actividad');
+      return sendError(reply, 500, 'INTERNAL_ERROR', 'No se pudo leer el panel de actividad.');
+    }
+  },
+);
+
 app.addHook('onClose', async () => pool.end());
 
 const port = Number(process.env.COMMERCE_PORT ?? process.env.PORT ?? 3003);
