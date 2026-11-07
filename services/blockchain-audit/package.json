@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/worker.ts",
+    "start": "tsx src/worker.ts",
     "chain": "hardhat node --network local --hostname 127.0.0.1",
     "compile": "hardhat compile",
     "deploy:local": "node scripts/deploy.mjs"

@@ -3,10 +3,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/worker.ts"
+    "dev": "tsx watch src/worker.ts",
+    "start": "tsx src/worker.ts"
   },
   "dependencies": {
     "amqplib": "^0.10.8",
+    "nodemailer": "^10.3.1",
     "pg": "^8.0.0"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^8.0.2"
   }
 }

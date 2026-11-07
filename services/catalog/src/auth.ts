@@ -21,7 +21,8 @@ const configuredPublicKey = process.env.JWT_PUBLIC_KEY_PATH ?? '.dev-keys/public
 const publicKeyPath = isAbsolute(configuredPublicKey)
   ? configuredPublicKey
   : resolve(projectRoot, configuredPublicKey);
-const publicKey = readFileSync(publicKeyPath, 'utf8');
+// En producción la clave llega como PEM en JWT_PUBLIC_KEY (con \n escapados); si no, se lee del archivo.
+const publicKey = process.env.JWT_PUBLIC_KEY?.replace(/\\n/g, '\n') ?? readFileSync(publicKeyPath, 'utf8');
 const issuer = process.env.JWT_ISSUER ?? 'uch-fyd-identity';
 
 async function authenticate(request: FastifyRequest, reply: FastifyReply): Promise<void> {

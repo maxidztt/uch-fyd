@@ -149,7 +149,7 @@ app.post<{ Params: { productId: string } }>(
 
 app.addHook('onClose', async () => pool.end());
 
-const port = Number(process.env.CATALOG_PORT ?? 3002);
+const port = Number(process.env.CATALOG_PORT ?? process.env.PORT ?? 3002);
 try {
   await app.listen({ host: '0.0.0.0', port });
 } catch (error) {

@@ -28,12 +28,13 @@ load_dotenv(PROJECT_ROOT / ".env")
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://uchfyd:uchfyd_dev_only@localhost:5432/uchfyd")
 RABBITMQ_URL = os.getenv("RABBITMQ_URL", "amqp://uchfyd:uchfyd_dev_only@localhost:5672")
 local_env = dotenv_values(PROJECT_ROOT / ".env")
-demo_setting = local_env.get("AI_DEMO_SYNTHETIC_DATA")
+demo_setting = local_env.get("AI_DEMO_SYNTHETIC_DATA", os.getenv("AI_DEMO_SYNTHETIC_DATA"))
 DEMO_SYNTHETIC_DATA = demo_setting.lower() == "true" if demo_setting is not None else True
+# En producción la clave llega como PEM en JWT_PUBLIC_KEY (con \n escapados); si no, se lee del archivo.
 PUBLIC_KEY_PATH = Path(os.getenv("JWT_PUBLIC_KEY_PATH", ".dev-keys/public.pem"))
 if not PUBLIC_KEY_PATH.is_absolute():
     PUBLIC_KEY_PATH = PROJECT_ROOT / PUBLIC_KEY_PATH
-JWT_PUBLIC_KEY = PUBLIC_KEY_PATH.read_text()
+JWT_PUBLIC_KEY = os.getenv("JWT_PUBLIC_KEY", "").replace("\\n", "\n") or PUBLIC_KEY_PATH.read_text()
 JWT_ISSUER = os.getenv("JWT_ISSUER", "uch-fyd-identity")
 MODEL_VERSION = "random-forest-daily-v1"
 MIN_HISTORY_DAYS = 28

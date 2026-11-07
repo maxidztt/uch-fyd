@@ -2,7 +2,7 @@
   "name": "@uchfyd/catalog",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "tsx watch src/server.ts" },
+  "scripts": { "dev": "tsx watch src/server.ts", "start": "tsx src/server.ts" },
   "dependencies": {
     "@fastify/cors": "^11.0.0",
     "fastify": "^5.0.0",

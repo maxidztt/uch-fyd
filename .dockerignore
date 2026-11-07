@@ -1,0 +1,11 @@
+.git
+node_modules
+**/node_modules
+.venv
+**/dist
+.env
+.env.*
+!.env.example
+.dev-keys
+services/blockchain-audit/artifacts
+services/blockchain-audit/cache

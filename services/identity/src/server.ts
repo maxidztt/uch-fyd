@@ -63,8 +63,9 @@ const pool = new Pool({ connectionString: databaseUrl, max: 10 });
 const app = Fastify({ logger: true });
 app.decorateRequest('authUser', null);
 
-const privateKey = readFileSync(privateKeyPath, 'utf8');
-const publicKey = readFileSync(publicKeyPath, 'utf8');
+const privateKey = process.env.JWT_PRIVATE_KEY?.replace(/\\n/g, '\n') ?? readFileSync(privateKeyPath, 'utf8');
+// En producción la clave llega como PEM en JWT_PUBLIC_KEY (con \n escapados); si no, se lee del archivo.
+const publicKey = process.env.JWT_PUBLIC_KEY?.replace(/\\n/g, '\n') ?? readFileSync(publicKeyPath, 'utf8');
 
 function hashRefreshToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -322,7 +323,7 @@ app.post<{ Params: { userId: string } }>(
 
 app.addHook('onClose', async () => pool.end());
 
-const port = Number(process.env.IDENTITY_PORT ?? 3001);
+const port = Number(process.env.IDENTITY_PORT ?? process.env.PORT ?? 3001);
 try {
   await app.listen({ host: '0.0.0.0', port });
 } catch (error) {
