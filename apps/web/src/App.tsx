@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import ActivityPanel from './ActivityPanel';
 import { analyticsApi, catalogApi, identityApi, inventoryApi, ordersApi, type DemandForecast, type Order, type Product, type Session, type User } from './api';
 
@@ -55,16 +55,129 @@ export default function App() {
   );
 }
 
+type TabItem<T extends string> = { key: T; label: string };
+
+// Lee la pestaña guardada para el rol; si no existe o no es válida, usa la primera
+function readTab<T extends string>(role: string, tabs: TabItem<T>[]): T {
+  try {
+    const saved = sessionStorage.getItem(`uch-fyd.tab.v1.${role}`);
+    const match = tabs.find((tab) => tab.key === saved);
+    if (match) return match.key;
+  } catch {
+    // Sin acceso a sessionStorage: se usa la primera pestaña
+  }
+  return tabs[0].key;
+}
+
+function saveTab(role: string, key: string) {
+  try {
+    sessionStorage.setItem(`uch-fyd.tab.v1.${role}`, key);
+  } catch {
+    // Si no se puede guardar, no pasa nada
+  }
+}
+
+// Hook que mantiene la pestaña activa y la recuerda por rol
+function useTab<T extends string>(role: string, tabs: TabItem<T>[]) {
+  const [tab, setTabState] = useState<T>(() => readTab(role, tabs));
+  function setTab(key: T) {
+    setTabState(key);
+    saveTab(role, key);
+  }
+  return [tab, setTab] as const;
+}
+
+// Barra de pestañas accesible: flechas, Home y End para moverse con teclado
+function TabNav<T extends string>({ tabs, value, onChange, label, idPrefix }: { tabs: TabItem<T>[]; value: T; onChange: (key: T) => void; label: string; idPrefix: string }) {
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const current = tabs.findIndex((tab) => tab.key === value);
+    let next = current;
+    if (event.key === 'ArrowRight') next = (current + 1) % tabs.length;
+    else if (event.key === 'ArrowLeft') next = (current - 1 + tabs.length) % tabs.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = tabs.length - 1;
+    else return;
+    event.preventDefault();
+    onChange(tabs[next].key);
+    document.getElementById(`${idPrefix}-tab-${tabs[next].key}`)?.focus();
+  }
+  return (
+    <div className="admin-nav" role="tablist" aria-label={label} onKeyDown={onKeyDown}>
+      {tabs.map((tab) => (
+        <button
+          key={tab.key}
+          id={`${idPrefix}-tab-${tab.key}`}
+          type="button"
+          role="tab"
+          className={value === tab.key ? 'auth-tab active' : 'auth-tab'}
+          aria-selected={value === tab.key}
+          aria-current={value === tab.key ? 'page' : undefined}
+          aria-controls={`${idPrefix}-panel-${tab.key}`}
+          tabIndex={value === tab.key ? 0 : -1}
+          onClick={() => onChange(tab.key)}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const adminTabs: TabItem<'manage' | 'users' | 'forecast' | 'activity'>[] = [
+  { key: 'manage', label: 'Gestión' },
+  { key: 'users', label: 'Usuarios' },
+  { key: 'forecast', label: 'Pronóstico IA' },
+  { key: 'activity', label: 'Actividad' },
+];
+
 function AdminArea({ session }: { session: Session }) {
-  const [view, setView] = useState<'manage' | 'activity'>('manage');
+  const [view, setView] = useTab('ADMIN', adminTabs);
   return (
     <>
-      <nav className="admin-nav" aria-label="Secciones de administración">
-        <button className={view === 'manage' ? 'auth-tab active' : 'auth-tab'} aria-current={view === 'manage' ? 'page' : undefined} onClick={() => setView('manage')}>Gestión</button>
-        <button className={view === 'activity' ? 'auth-tab active' : 'auth-tab'} aria-current={view === 'activity' ? 'page' : undefined} onClick={() => setView('activity')}>Actividad</button>
-      </nav>
-      {view === 'manage' ? <><AdminDashboard session={session} /><AdminOrders session={session} /></> : <ActivityPanel session={session} />}
+      <TabNav tabs={adminTabs} value={view} onChange={setView} label="Secciones de administración" idPrefix="admin" />
+      {/* Gestión queda montada (oculta) para no perder el formulario a medio completar; el resto se carga al entrar */}
+      <div role="tabpanel" id="admin-panel-manage" aria-labelledby="admin-tab-manage" hidden={view !== 'manage'}>
+        <ManagePanel session={session} />
+      </div>
+      {view === 'users' && <div role="tabpanel" id="admin-panel-users" aria-labelledby="admin-tab-users"><UsersPanel session={session} /></div>}
+      {view === 'forecast' && <div role="tabpanel" id="admin-panel-forecast" aria-labelledby="admin-tab-forecast"><ForecastPanel session={session} /></div>}
+      {view === 'activity' && <div role="tabpanel" id="admin-panel-activity" aria-labelledby="admin-tab-activity"><ActivityPanel session={session} /></div>}
     </>
+  );
+}
+
+// Pestaña Gestión: artículos, stock y pedidos
+function ManagePanel({ session }: { session: Session }) {
+  return (
+    <>
+      <main className="dashboard">
+        <div className="page-heading">
+          <div>
+            <p className="eyebrow">Panel de administración</p>
+            <h1>Gestión</h1>
+            <p className="page-subtitle">Cargá artículos, ajustá el stock y revisá los pedidos.</p>
+          </div>
+        </div>
+        <CatalogAdmin session={session} />
+      </main>
+      <AdminOrders session={session} />
+    </>
+  );
+}
+
+// Pestaña Pronóstico IA
+function ForecastPanel({ session }: { session: Session }) {
+  return (
+    <main className="dashboard">
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">Panel de administración</p>
+          <h1>Pronóstico IA</h1>
+          <p className="page-subtitle">Demanda estimada y sugerencia de reposición por artículo.</p>
+        </div>
+      </div>
+      <DemandForecastAdmin session={session} />
+    </main>
   );
 }
 
@@ -231,7 +344,8 @@ function AuthScreen({ onSignIn, notice }: { onSignIn: (session: Session) => void
   );
 }
 
-function AdminDashboard({ session }: { session: Session }) {
+// Pestaña Usuarios: activación de cuentas pendientes
+function UsersPanel({ session }: { session: Session }) {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -273,7 +387,7 @@ function AdminDashboard({ session }: { session: Session }) {
       <div className="page-heading">
         <div>
           <p className="eyebrow">Panel de administración</p>
-          <h1>Accesos</h1>
+          <h1>Usuarios</h1>
           <p className="page-subtitle">Revisá y habilitá las cuentas que se registraron.</p>
         </div>
         <button className="button button-secondary" onClick={() => void loadUsers()} disabled={loading}>
@@ -321,8 +435,6 @@ function AdminDashboard({ session }: { session: Session }) {
           </div>
         )}
       </section>
-      <CatalogAdmin session={session} />
-      <DemandForecastAdmin session={session} />
       <p className="dashboard-footnote">Los cambios de acceso quedan registrados por el servicio de Identidad.</p>
     </main>
   );
@@ -467,8 +579,17 @@ function CatalogAdmin({ session }: { session: Session }) {
   );
 }
 
+const customerTabs: TabItem<'new' | 'orders'>[] = [
+  { key: 'new', label: 'Nuevo pedido' },
+  { key: 'orders', label: 'Mis pedidos' },
+];
+
 function CustomerDashboard({ session }: { session: Session }) {
   const user = session.user;
+  const [tab, setTab] = useTab('CUSTOMER', customerTabs);
+  // Mensajes de "Mis pedidos" separados de los de "Nuevo pedido"
+  const [historyError, setHistoryError] = useState('');
+  const [historyNotice, setHistoryNotice] = useState('');
   const [products, setProducts] = useState<Product[]>([]);
   const [cart, setCart] = useState<Record<string, number>>({});
   const [orders, setOrders] = useState<Order[]>([]);
@@ -491,7 +612,7 @@ function CustomerDashboard({ session }: { session: Session }) {
   }, []);
   const loadOrders = useCallback(async () => {
     try { const result = await ordersApi.list(session.accessToken); setOrders(result.orders); }
-    catch (loadError) { setError(loadError instanceof Error ? loadError.message : 'No se pudieron cargar tus pedidos.'); }
+    catch (loadError) { setHistoryError(loadError instanceof Error ? loadError.message : 'No se pudieron cargar tus pedidos.'); }
   }, [session.accessToken]);
   useEffect(() => { void loadOrders(); }, [loadOrders]);
 
@@ -510,13 +631,13 @@ function CustomerDashboard({ session }: { session: Session }) {
   }
 
   async function cancelOrder(order: Order) {
-    setBusy(true); setError(''); setNotice('');
+    setBusy(true); setHistoryError(''); setHistoryNotice('');
     try {
       const result = await ordersApi.cancel(order.id, session.accessToken);
-      setNotice(`Pedido ${order.id.slice(0, 8)} cancelado; el stock fue repuesto. Seguimiento ${result.traceId}`);
+      setHistoryNotice(`Pedido ${order.id.slice(0, 8)} cancelado; el stock fue repuesto. Seguimiento ${result.traceId}`);
       const refreshed = await catalogApi.list(); setProducts(refreshed.products);
       await loadOrders();
-    } catch (cancelError) { setError(cancelError instanceof Error ? cancelError.message : 'No se pudo cancelar el pedido.'); }
+    } catch (cancelError) { setHistoryError(cancelError instanceof Error ? cancelError.message : 'No se pudo cancelar el pedido.'); }
     finally { setBusy(false); }
   }
   return (
@@ -529,6 +650,9 @@ function CustomerDashboard({ session }: { session: Session }) {
         </div>
         <span className="active-pill"><span className="status-dot" /> Cuenta activa</span>
       </div>
+      <TabNav tabs={customerTabs} value={tab} onChange={setTab} label="Secciones del cliente" idPrefix="customer" />
+      {/* Ambos paneles quedan montados (ocultos) para conservar el carrito al cambiar de pestaña */}
+      <div role="tabpanel" id="customer-panel-new" aria-labelledby="customer-tab-new" hidden={tab !== 'new'}>
       <section className="content-card">
         <div className="section-heading"><div><h2>Catálogo</h2><p>Artículos disponibles para consultar.</p></div></div>
         {error && <div className="form-message error catalog-message" role="alert">{error}</div>}
@@ -538,7 +662,11 @@ function CustomerDashboard({ session }: { session: Session }) {
       {error && <div className="form-message error order-message" role="alert">{error}</div>}
       {notice && <div className="form-message success order-message" role="status">{notice}</div>}
       {totalItems > 0 && <section className="content-card order-cart"><div className="section-heading"><div><h2>Tu pedido</h2><p>{totalItems} artículo(s) seleccionados</p></div><button className="button button-primary" disabled={busy} onClick={() => void checkout()}>{busy ? 'Procesando…' : 'Confirmar pedido'}</button></div><div className="cart-lines">{products.filter(product => cart[product.id]).map(product => <div className="cart-line" key={product.id}><span>{product.name}</span><div className="cart-quantity"><button aria-label={`Quitar uno de ${product.name}`} onClick={() => setCart(current => { const next = { ...current }; if (next[product.id] <= 1) delete next[product.id]; else next[product.id] -= 1; return next; })}>−</button><strong>{cart[product.id]}</strong><button aria-label={`Agregar uno de ${product.name}`} disabled={cart[product.id] >= product.availableUnits} onClick={() => setCart(current => ({ ...current, [product.id]: current[product.id] + 1 }))}>+</button></div><strong>${formatLineTotal(product.unitPrice, cart[product.id])}</strong></div>)}</div></section>}
-      <OrderHistory orders={orders} busy={busy} onCancel={cancelOrder} title="Mis pedidos" />
+      </div>
+      <div role="tabpanel" id="customer-panel-orders" aria-labelledby="customer-tab-orders" hidden={tab !== 'orders'}>
+        {historyNotice && <div className="form-message success order-message" role="status">{historyNotice}</div>}
+        <OrderHistory orders={orders} busy={busy} onCancel={cancelOrder} title="Mis pedidos" error={historyError} />
+      </div>
     </main>
   );
 }
