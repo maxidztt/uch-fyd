@@ -115,3 +115,13 @@ En fish: `env DATABASE_URL='...' ./scripts/migrate.sh`. Es para una base nueva; 
    ```
 6. Dominios públicos en identity, catalog, commerce, ai-analytics y web.
 7. Opcional: `AI_DEMO_SYNTHETIC_DATA=false` cuando haya 28 días de ventas reales.
+
+## Notas del despliegue real
+
+- **Start command vacío:** los servicios importados desde GitHub traían un `startCommand` (`npm run dev ...`) que pisa al Dockerfile. Hay que dejarlo en string vacío (con `null` por API no se limpia).
+- **Redeploy:** `railway service redeploy` reutiliza la configuración anterior; para tomar cambios de build conviene un deploy nuevo (o un push a `main`, que redeploya solo).
+- **Plan Hobby:** bloquea SMTP saliente, por eso el correo sale por la API HTTP de Resend (`RESEND_API_KEY`). Sin dominio verificado solo entrega al correo de la cuenta de Resend.
+- **RabbitMQ:** los servicios usan la URL interna (`${{RabbitMQ.RABBITMQ_PRIVATE_URL}}`). El servicio "RabbitMQ Web UI" es opcional (solo para mirar colas); si se deja, quitarle el dominio público al terminar.
+- **MongoDB:** servicio de la plantilla oficial; identity usa `MONGODB_URL=${{MongoDB.MONGO_URL}}` (URL interna).
+- **Blockchain:** contrato `EventAnchor` desplegado en Sepolia (chainId 11155111) con `npm run contract:deploy:local` pasando `BLOCKCHAIN_RPC_URL` y `BLOCKCHAIN_PRIVATE_KEY`. La dirección va en `BLOCKCHAIN_CONTRACT_ADDRESS` de blockchain-audit.
+- **Acceso a las bases desde afuera:** se hace con un proxy TCP temporal (`railway tcp-proxy create --port <puerto> -s <servicio>`) y se borra al terminar (`railway tcp-proxy delete <id> -s <servicio> --yes`).
