@@ -139,7 +139,7 @@ try {
     process.exit(1);
   }
 
-  console.log('Iniciando PostgreSQL, RabbitMQ, Mailpit y Jaeger…');
+  console.log('Iniciando PostgreSQL, MongoDB, RabbitMQ, Mailpit y Jaeger…');
   execFileSync('docker', ['compose', 'up', '-d', '--wait'], { cwd: projectRoot, stdio: 'inherit' });
 
   console.log('Compilando y desplegando el contrato local…');

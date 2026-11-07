@@ -7,26 +7,14 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Pool } from 'pg';
+import { connectMongo, ensureIndexes, getCollections, isDuplicateKeyError, type Role, type UserDoc, type UserStatus } from './mongo.js';
 import { installHttpTracing } from '../../../packages/contracts/src/tracing.js';
 
 const projectRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const envPath = fileURLToPath(new URL('../../../.env', import.meta.url));
 if (existsSync(envPath)) process.loadEnvFile(envPath);
 
-type Role = 'ADMIN' | 'CUSTOMER';
-type UserStatus = 'PENDING_ACTIVATION' | 'ACTIVE' | 'DISABLED';
-type AuthUser = { id: string; role: Role };
-type UserRecord = {
-  id: string;
-  display_name: string;
-  email: string;
-  password_hash: string;
-  role: Role;
-  status: UserStatus;
-  created_at: Date;
-  activated_at: Date | null;
-};
+type AuthUser = { id: string; role: Role; name: string; email: string };
 type PublicUser = {
   id: string;
   displayName: string;
@@ -46,7 +34,6 @@ declare module 'fastify' {
   }
 }
 
-const databaseUrl = process.env.DATABASE_URL ?? 'postgresql://uchfyd:uchfyd_dev_only@localhost:5432/uchfyd';
 const issuer = process.env.JWT_ISSUER ?? 'uch-fyd-identity';
 const audience = 'uch-fyd-api';
 const accessTokenTtl = Number(process.env.ACCESS_TOKEN_TTL_SECONDS ?? 900);
@@ -59,7 +46,10 @@ const publicKeyPath = isAbsolute(configuredPublicKeyPath)
   ? configuredPublicKeyPath
   : resolve(projectRoot, configuredPublicKeyPath);
 
-const pool = new Pool({ connectionString: databaseUrl, max: 10 });
+const refreshTokenTtlMs = 30 * 24 * 60 * 60 * 1000;
+const { client: mongoClient, db } = connectMongo();
+const { users, refreshTokens } = getCollections(db);
+await ensureIndexes(db);
 const app = Fastify({ logger: true });
 app.decorateRequest('authUser', null);
 
@@ -71,12 +61,25 @@ function hashRefreshToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
-function issueAccessToken(user: AuthUser): string {
+// El token lleva nombre y correo para que Comercio congele el snapshot del cliente sin consultar a Identidad.
+function issueAccessToken(user: { id: string; role: Role; displayName: string; email: string }): string {
   return jwt.sign(
-    { role: user.role, token_type: 'access' },
+    { role: user.role, name: user.displayName, email: user.email, token_type: 'access' },
     privateKey,
     { algorithm: 'RS256', audience, expiresIn: accessTokenTtl, issuer, subject: user.id },
   );
+}
+
+function toPublicUser(user: UserDoc): PublicUser {
+  return {
+    id: user._id,
+    displayName: user.displayName,
+    email: user.email,
+    role: user.role,
+    status: user.status,
+    createdAt: user.createdAt,
+    activatedAt: user.activatedAt,
+  };
 }
 
 function createRefreshToken(): string {
@@ -105,7 +108,7 @@ async function authenticateRequest(request: FastifyRequest, reply: FastifyReply)
       sendError(reply, 401, 'INVALID_TOKEN', 'La sesión no es válida.');
       return;
     }
-    const claims = payload as JwtPayload & { role?: string };
+    const claims = payload as JwtPayload & { role?: string; name?: string; email?: string };
     const userId = claims.sub;
     if (claims.role !== 'ADMIN' && claims.role !== 'CUSTOMER') {
       sendError(reply, 401, 'INVALID_TOKEN', 'La sesión no es válida.');
@@ -115,7 +118,7 @@ async function authenticateRequest(request: FastifyRequest, reply: FastifyReply)
       sendError(reply, 401, 'INVALID_TOKEN', 'La sesión no es válida.');
       return;
     }
-    request.authUser = { id: userId, role: claims.role };
+    request.authUser = { id: userId, role: claims.role, name: claims.name ?? '', email: claims.email ?? '' };
   } catch {
     sendError(reply, 401, 'INVALID_TOKEN', 'La sesión venció o no es válida.');
   }
@@ -141,7 +144,7 @@ installHttpTracing(app, 'identity');
 app.get('/health/live', async () => ({ status: 'ok', service: 'identity' }));
 app.get('/health/ready', async (_request, reply) => {
   try {
-    await pool.query('SELECT 1');
+    await db.command({ ping: 1 });
     return { status: 'ready', service: 'identity' };
   } catch {
     return sendError(reply, 503, 'DATABASE_UNAVAILABLE', 'La base de datos no está disponible.');
@@ -166,16 +169,22 @@ app.post<{ Body: RegisterBody }>(
 
     try {
       const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
-      const result = await pool.query<PublicUser>(
-        `INSERT INTO identity.users (id, display_name, email, password_hash)
-         VALUES ($1, $2, $3, $4)
-         RETURNING id, display_name AS "displayName", email, role, status,
-                   created_at AS "createdAt", activated_at AS "activatedAt"`,
-        [randomUUID(), displayName, email, passwordHash],
-      );
-      return reply.code(201).send({ user: result.rows[0] });
+      // El índice único por emailLower evita duplicados aunque lleguen dos registros a la vez.
+      const user: UserDoc = {
+        _id: randomUUID(),
+        displayName,
+        email,
+        emailLower: email,
+        passwordHash,
+        role: 'CUSTOMER',
+        status: 'PENDING_ACTIVATION',
+        createdAt: new Date(),
+        activatedAt: null,
+      };
+      await users.insertOne(user);
+      return reply.code(201).send({ user: toPublicUser(user) });
     } catch (error) {
-      if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505') {
+      if (isDuplicateKeyError(error)) {
         return sendError(reply, 409, 'EMAIL_ALREADY_REGISTERED', 'Ya existe una cuenta con ese correo.');
       }
       request.log.error({ err: error }, 'No se pudo registrar el usuario');
@@ -195,13 +204,8 @@ app.post<{ Body: LoginBody }>(
       return sendError(reply, 400, 'INVALID_INPUT', 'Ingresá un correo y una contraseña válidos.');
     }
 
-    const result = await pool.query<UserRecord>(
-      `SELECT id, display_name, email, password_hash, role, status, created_at, activated_at
-       FROM identity.users WHERE lower(email) = $1`,
-      [email],
-    );
-    const user = result.rows[0];
-    if (!user || !(await argon2.verify(user.password_hash, password))) {
+    const user = await users.findOne({ emailLower: email });
+    if (!user || !(await argon2.verify(user.passwordHash, password))) {
       return sendError(reply, 401, 'INVALID_CREDENTIALS', 'El correo o la contraseña no coinciden.');
     }
     if (user.status !== 'ACTIVE') {
@@ -209,17 +213,21 @@ app.post<{ Body: LoginBody }>(
     }
 
     const refreshToken = createRefreshToken();
-    await pool.query(
-      `INSERT INTO identity.refresh_tokens (id, user_id, token_hash, expires_at)
-       VALUES ($1, $2, $3, now() + interval '30 days')`,
-      [randomUUID(), user.id, hashRefreshToken(refreshToken)],
-    );
+    const now = new Date();
+    await refreshTokens.insertOne({
+      _id: randomUUID(),
+      userId: user._id,
+      tokenHash: hashRefreshToken(refreshToken),
+      expiresAt: new Date(now.getTime() + refreshTokenTtlMs),
+      createdAt: now,
+      revokedAt: null,
+    });
     return {
-      accessToken: issueAccessToken({ id: user.id, role: user.role }),
+      accessToken: issueAccessToken({ id: user._id, role: user.role, displayName: user.displayName, email: user.email }),
       refreshToken,
       tokenType: 'Bearer',
       expiresIn: accessTokenTtl,
-      user: { id: user.id, displayName: user.display_name, email: user.email, role: user.role },
+      user: { id: user._id, displayName: user.displayName, email: user.email, role: user.role },
     };
   },
 );
@@ -230,43 +238,48 @@ app.post<{ Body: RefreshBody }>('/api/v1/auth/refresh', async (request, reply) =
     return sendError(reply, 401, 'INVALID_REFRESH_TOKEN', 'La sesión de renovación no es válida.');
   }
 
-  const client = await pool.connect();
   const nextToken = createRefreshToken();
+  const oldHash = hashRefreshToken(oldToken);
   try {
-    await client.query('BEGIN');
-    const result = await client.query<{ id: string; user_id: string; role: Role; status: UserStatus }>(
-      `SELECT rt.id, rt.user_id, u.role, u.status
-       FROM identity.refresh_tokens rt
-       JOIN identity.users u ON u.id = rt.user_id
-       WHERE rt.token_hash = $1 AND rt.revoked_at IS NULL AND rt.expires_at > now()
-       FOR UPDATE OF rt`,
-      [hashRefreshToken(oldToken)],
-    );
-    const session = result.rows[0];
-    if (!session || session.status !== 'ACTIVE') {
-      await client.query('ROLLBACK');
+    const now = new Date();
+    const current = await refreshTokens.findOne({ tokenHash: oldHash, revokedAt: null, expiresAt: { $gt: now } });
+    const owner = current ? await users.findOne({ _id: current.userId }) : null;
+    if (!current || !owner || owner.status !== 'ACTIVE') {
       return sendError(reply, 401, 'INVALID_REFRESH_TOKEN', 'La sesión venció o fue revocada.');
     }
 
-    await client.query('UPDATE identity.refresh_tokens SET revoked_at = now() WHERE id = $1', [session.id]);
-    await client.query(
-      `INSERT INTO identity.refresh_tokens (id, user_id, token_hash, expires_at)
-       VALUES ($1, $2, $3, now() + interval '30 days')`,
-      [randomUUID(), session.user_id, hashRefreshToken(nextToken)],
+    // Revocación atómica: si dos pedidos usan el mismo token a la vez, solo uno lo revoca y sigue.
+    const revoked = await refreshTokens.findOneAndUpdate(
+      { _id: current._id, revokedAt: null },
+      { $set: { revokedAt: now } },
     );
-    await client.query('COMMIT');
+    if (!revoked) {
+      return sendError(reply, 401, 'INVALID_REFRESH_TOKEN', 'La sesión venció o fue revocada.');
+    }
+
+    try {
+      await refreshTokens.insertOne({
+        _id: randomUUID(),
+        userId: owner._id,
+        tokenHash: hashRefreshToken(nextToken),
+        expiresAt: new Date(now.getTime() + refreshTokenTtlMs),
+        createdAt: now,
+        revokedAt: null,
+      });
+    } catch (insertError) {
+      // Sin transacción: si falla el alta del token nuevo, se des-revoca el viejo para no dejar al usuario sin sesión.
+      await refreshTokens.updateOne({ _id: current._id }, { $set: { revokedAt: null } }).catch(() => undefined);
+      throw insertError;
+    }
     return {
-      accessToken: issueAccessToken({ id: session.user_id, role: session.role }),
+      accessToken: issueAccessToken({ id: owner._id, role: owner.role, displayName: owner.displayName, email: owner.email }),
       refreshToken: nextToken,
       tokenType: 'Bearer',
       expiresIn: accessTokenTtl,
     };
   } catch (error) {
-    await client.query('ROLLBACK');
     request.log.error({ err: error }, 'No se pudo renovar la sesión');
     return sendError(reply, 500, 'INTERNAL_ERROR', 'No se pudo renovar la sesión.');
-  } finally {
-    client.release();
   }
 });
 
@@ -275,9 +288,9 @@ app.post<{ Body: RefreshBody }>('/api/v1/auth/logout', async (request, reply) =>
   if (typeof refreshToken !== 'string') {
     return sendError(reply, 400, 'INVALID_INPUT', 'Falta el token de renovación.');
   }
-  await pool.query(
-    'UPDATE identity.refresh_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL',
-    [hashRefreshToken(refreshToken)],
+  await refreshTokens.updateOne(
+    { tokenHash: hashRefreshToken(refreshToken), revokedAt: null },
+    { $set: { revokedAt: new Date() } },
   );
   return reply.code(204).send();
 });
@@ -290,13 +303,12 @@ app.get<{ Querystring: { status?: string } }>(
     if (!['PENDING_ACTIVATION', 'ACTIVE', 'DISABLED'].includes(status)) {
       return sendError(reply, 400, 'INVALID_STATUS', 'El estado solicitado no es válido.');
     }
-    const result = await pool.query<PublicUser>(
-      `SELECT id, display_name AS "displayName", email, role, status,
-              created_at AS "createdAt", activated_at AS "activatedAt"
-       FROM identity.users WHERE status = $1 ORDER BY created_at ASC LIMIT 100`,
-      [status],
-    );
-    return { users: result.rows };
+    const found = await users
+      .find({ status: status as UserStatus })
+      .sort({ createdAt: 1 })
+      .limit(100)
+      .toArray();
+    return { users: found.map(toPublicUser) };
   },
 );
 
@@ -307,21 +319,19 @@ app.post<{ Params: { userId: string } }>(
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(request.params.userId)) {
       return sendError(reply, 400, 'INVALID_USER_ID', 'El identificador del usuario no es válido.');
     }
-    const result = await pool.query<PublicUser>(
-      `UPDATE identity.users SET status = 'ACTIVE', activated_at = now()
-       WHERE id = $1 AND status = 'PENDING_ACTIVATION'
-       RETURNING id, display_name AS "displayName", email, role, status,
-                 created_at AS "createdAt", activated_at AS "activatedAt"`,
-      [request.params.userId],
+    const activated = await users.findOneAndUpdate(
+      { _id: request.params.userId, status: 'PENDING_ACTIVATION' },
+      { $set: { status: 'ACTIVE', activatedAt: new Date() } },
+      { returnDocument: 'after' },
     );
-    if (result.rowCount === 0) {
+    if (!activated) {
       return sendError(reply, 404, 'PENDING_USER_NOT_FOUND', 'No se encontró una cuenta pendiente para activar.');
     }
-    return { user: result.rows[0] };
+    return { user: toPublicUser(activated) };
   },
 );
 
-app.addHook('onClose', async () => pool.end());
+app.addHook('onClose', async () => mongoClient.close());
 
 const port = Number(process.env.IDENTITY_PORT ?? process.env.PORT ?? 3001);
 try {

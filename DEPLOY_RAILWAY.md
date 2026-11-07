@@ -35,7 +35,8 @@ Convenciones: `${{Postgres.DATABASE_URL}}` es la URL **interna** (usala en los s
 
 | Variable | identity | catalog | commerce | outbox | notifications | blockchain-audit | ai-analytics | web |
 |---|---|---|---|---|---|---|---|---|
-| `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` | x | x | x | x | x | x | x | |
+| `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` | | x | x | x | x | x | x | |
+| `MONGODB_URL` = `${{MongoDB.MONGO_URL}}` (ver nota) | x | | | | | | | |
 | `RABBITMQ_URL` = `${{RabbitMQ.RABBITMQ_URL}}` (ver nota) | | | | x | x | x | x | |
 | `WEB_ORIGIN` = `https://${{web.RAILWAY_PUBLIC_DOMAIN}}` | x | x | x | | | | x | |
 | `JWT_PRIVATE_KEY` | x | | | | | | | |
@@ -60,6 +61,7 @@ Notas:
 - **Referencias**: usá el nombre exacto del servicio en Railway (si se llama `@uchfyd/identity`, la referencia es `${{@uchfyd/identity.RAILWAY_PUBLIC_DOMAIN}}`; renombrarlos a nombres cortos simplifica todo).
 - **Dominios públicos, no privados**: la web corre en el navegador del usuario, así que `VITE_*` y `WEB_ORIGIN` usan `RAILWAY_PUBLIC_DOMAIN` (con `https://`). `RAILWAY_PRIVATE_DOMAIN` solo sirve entre servicios del proyecto; hoy ningún servicio llama a otro por HTTP, así que no hace falta. Postgres y RabbitMQ se acceden por sus URLs internas.
 - **`VITE_*` se leen en build time**: si cambian, hay que redeployar la web.
+- **MongoDB**: identity guarda usuarios y refresh tokens en MongoDB (requisito R-02) y ya no usa `DATABASE_URL`. Si la URL no trae base, usa `uchfyd_identity`. Los índices (email único, token único y TTL) se crean solos al arrancar. Si tu servicio de MongoDB no se llama `MongoDB`, ajustá la referencia.
 - **RabbitMQ**: el código lee `RABBITMQ_URL` completa. Según la plantilla de RabbitMQ que uses en Railway, la variable puede llamarse distinto (`RABBITMQ_URL`, `RABBITMQ_PRIVATE_URL`, etc.); mirá las variables del servicio y ajustá la referencia. Formato esperado: `amqp://usuario:clave@host:5672`.
 - **Tracing**: `OTEL_TRACES_ENABLED=false` lo apaga. Si no lo definís, intenta exportar a localhost, falla en silencio (un warning cada 30 s) y no afecta a la operación.
 - **Correo**: con `RESEND_API_KEY` se envía por la API HTTP de Resend (funciona en Hobby). Sin dominio verificado en Resend, el remitente debe ser `onboarding@resend.dev` y solo entrega a tu propio correo de la cuenta. Si no, con `SMTP_HOST` definido se envía por SMTP; sin él se usa Mailpit (solo dev). Ojo: Railway bloquea SMTP saliente (puertos 25/465/587) en los planes Free, Trial y Hobby; funciona en Pro. En un plan menor, el correo de pedidos fallará (los reintentos del worker quedan en la cola de fallos).
@@ -68,7 +70,7 @@ Notas:
 
 ## Orden de deploy
 
-1. Crear **Postgres** y **RabbitMQ** en el proyecto.
+1. Crear **Postgres**, **MongoDB** y **RabbitMQ** en el proyecto.
 2. Correr las migraciones (siguiente sección).
 3. Generar secretos y claves (siguiente sección) y cargarlos.
 4. Desplegar el contrato en Sepolia y cargar `BLOCKCHAIN_CONTRACT_ADDRESS` (o hacerlo después: el worker espera).
@@ -81,7 +83,7 @@ Como `WEB_ORIGIN` y los `VITE_*` se referencian mutuamente, el primer deploy de 
 
 ## Migraciones
 
-`scripts/migrate.sh` aplica `db/migrations/001..003` en orden y registra lo aplicado en `public.schema_migrations`, así que se puede volver a correr sin repetir. Usa `psql` si está instalado; si no, un contenedor `postgres:18-alpine` (docker o podman). Necesita la URL **pública** de Postgres (desde tu máquina no resuelve la interna): variable `DATABASE_PUBLIC_URL` del servicio Postgres.
+Las migraciones son solo de PostgreSQL; identity (MongoDB) no usa migraciones. `scripts/migrate.sh` aplica `db/migrations/001..003` en orden y registra lo aplicado en `public.schema_migrations`, así que se puede volver a correr sin repetir. Usa `psql` si está instalado; si no, un contenedor `postgres:18-alpine` (docker o podman). Necesita la URL **pública** de Postgres (desde tu máquina no resuelve la interna): variable `DATABASE_PUBLIC_URL` del servicio Postgres.
 
 ```bash
 DATABASE_URL='postgresql://...proxy.rlwy.net:PORT/railway' ./scripts/migrate.sh
@@ -107,9 +109,9 @@ En fish: `env DATABASE_URL='...' ./scripts/migrate.sh`. Es para una base nueva; 
    ```
    (el script se llama `:local` pero usa el RPC y la clave de las variables). Copiá la dirección que imprime a `BLOCKCHAIN_CONTRACT_ADDRESS`.
 4. **SMTP**: elegí un proveedor (con plan de Railway que permita SMTP saliente) y cargá `SMTP_HOST`, `SMTP_PORT` (587 o 465), `SMTP_USER`, `SMTP_PASSWORD`, `NOTIFICATION_FROM_EMAIL` (debe ser un remitente verificado).
-5. **Admin inicial** (con la URL pública de Postgres):
+5. **Admin inicial** (con la URL pública de MongoDB, variable `MONGO_PUBLIC_URL` del servicio MongoDB):
    ```bash
-   DATABASE_URL='...' BOOTSTRAP_ADMIN_NAME='Tu Nombre' BOOTSTRAP_ADMIN_EMAIL='vos@dominio.com' BOOTSTRAP_ADMIN_PASSWORD='clave-de-12+-caracteres' mise exec -- npm run bootstrap:admin
+   MONGODB_URL='...' BOOTSTRAP_ADMIN_NAME='Tu Nombre' BOOTSTRAP_ADMIN_EMAIL='vos@dominio.com' BOOTSTRAP_ADMIN_PASSWORD='clave-de-12+-caracteres' mise exec -- npm run bootstrap:admin
    ```
 6. Dominios públicos en identity, catalog, commerce, ai-analytics y web.
 7. Opcional: `AI_DEMO_SYNTHETIC_DATA=false` cuando haya 28 días de ventas reales.

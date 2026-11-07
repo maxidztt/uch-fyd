@@ -188,13 +188,12 @@ app.post<{ Body: CreateOrderBody }>(
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const customerResult = await client.query<{ display_name: string; email: string; status: string }>(
-        'SELECT display_name, email, status FROM identity.users WHERE id = $1', [request.authUser.id],
-      );
-      const customer = customerResult.rows[0];
-      if (!customer || customer.status !== 'ACTIVE') {
+      // Los datos del cliente vienen del JWT (P-01): Identidad vive en MongoDB y Comercio no la consulta.
+      // Identidad solo emite tokens a cuentas ACTIVE; un usuario deshabilitado queda acotado por la expiración (15 min).
+      const customer = { display_name: request.authUser.name, email: request.authUser.email };
+      if (!customer.email) {
         await client.query('ROLLBACK');
-        return sendError(reply, 403, 'ACCOUNT_NOT_ACTIVE', 'La cuenta no está habilitada para comprar.');
+        return sendError(reply, 401, 'INVALID_TOKEN', 'La sesión no es válida. Volvé a iniciar sesión.');
       }
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`${request.authUser.id}:${key}`]);
       const prior = await client.query<{ id: string }>(

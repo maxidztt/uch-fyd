@@ -23,7 +23,7 @@ En la primera terminal, iniciá la infraestructura y todos los servicios backend
 mise exec -- npm run dev:backend
 ```
 
-Este comando levanta PostgreSQL, RabbitMQ, Mailpit, Jaeger, la red Hardhat, compila y despliega el contrato, e inicia Identidad, Catálogo, Comercio, Analítica e IA, Notificaciones, Auditoría blockchain y el publicador outbox. Espera a que los servicios estén listos.
+Este comando levanta PostgreSQL, MongoDB (usuarios de Identidad), RabbitMQ, Mailpit, Jaeger, la red Hardhat, compila y despliega el contrato, e inicia Identidad, Catálogo, Comercio, Analítica e IA, Notificaciones, Auditoría blockchain y el publicador outbox. Espera a que los servicios estén listos.
 
 Antes de iniciar, revisa que los puertos de las aplicaciones estén libres. Si alguno está ocupado por un proceso anterior, informa el nombre del servicio y el puerto y se detiene antes de dejar el stack a medias. Detené la terminal anterior con `Ctrl+C` antes de iniciar otra instancia; no arranques los servicios individuales en paralelo.
 

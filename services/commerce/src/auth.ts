@@ -5,7 +5,7 @@ import { isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 type Role = 'ADMIN' | 'CUSTOMER';
-export type AuthUser = { id: string; role: Role };
+export type AuthUser = { id: string; role: Role; name: string; email: string };
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -38,7 +38,7 @@ async function authenticate(request: FastifyRequest, reply: FastifyReply): Promi
       reply.code(401).send({ error: { code: 'INVALID_TOKEN', message: 'La sesión no es válida.' } });
       return;
     }
-    const claims = payload as JwtPayload & { role?: string };
+    const claims = payload as JwtPayload & { role?: string; name?: string; email?: string };
     if (claims.role !== 'ADMIN' && claims.role !== 'CUSTOMER') {
       reply.code(401).send({ error: { code: 'INVALID_TOKEN', message: 'La sesión no es válida.' } });
       return;
@@ -48,7 +48,7 @@ async function authenticate(request: FastifyRequest, reply: FastifyReply): Promi
       reply.code(401).send({ error: { code: 'INVALID_TOKEN', message: 'La sesión no es válida.' } });
       return;
     }
-    request.authUser = { id: userId, role: claims.role };
+    request.authUser = { id: userId, role: claims.role, name: claims.name ?? '', email: claims.email ?? '' };
   } catch {
     reply.code(401).send({ error: { code: 'INVALID_TOKEN', message: 'La sesión venció o no es válida.' } });
   }

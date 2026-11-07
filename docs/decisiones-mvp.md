@@ -7,16 +7,16 @@ Estas decisiones bajan a implementación los hitos y las indicaciones del profes
 - **Monorepo TypeScript** con workspaces: permite compartir contratos y tipos sin mezclar responsabilidades.
 - **Frontend:** React + Vite. Aplicación SPA responsive, consumiendo APIs REST.
 - **Servicios backend:** Node.js + Fastify + TypeScript. Fastify mantiene las APIs livianas y el mismo lenguaje evita sumar otro stack al equipo.
-- **Identidad:** servicio independiente, esquema `identity` de PostgreSQL, contraseñas con Argon2id y access token firmado con RS256 de vida corta. Renovación mediante refresh token aleatorio, persistido como hash y revocable.
+- **Identidad:** servicio independiente; usuarios y refresh tokens en MongoDB (colecciones `users` y `refresh_tokens`) por el requisito R-02 del Hito 2, contraseñas con Argon2id y access token firmado con RS256 de vida corta. Renovación mediante refresh token aleatorio, persistido como hash y revocable.
 - **Catálogo:** servicio REST independiente que administra artículos en PostgreSQL.
 - **Pedidos e inventario:** servicio REST independiente. Es el único que modifica stock y pedidos.
-- **Una sola base:** PostgreSQL con esquemas y credenciales separados (`identity`, `catalog`, `commerce`, `analytics`, `audit`). Lo permite el docente y reduce operación local y en nube. Separar servicios no exige separar motores de base. Si el docente exige cumplir literalmente MongoDB en la entrega final, habrá que revisar esta excepción antes de cerrar la documentación.
+- **Bases:** MongoDB solo para Identidad (R-02); el resto en PostgreSQL con esquemas y credenciales separados (`catalog`, `commerce`, `analytics`, `audit`). Lo permite el docente y reduce operación local y en nube. Separar servicios no exige separar motores de base. Los pedidos mantienen snapshots del cliente (nombre/correo congelados al confirmar), así que no dependen de leer MongoDB. Se mantienen JWT RS256 y los ids UUID, por lo que Catálogo y Comercio no cambian.
 - **Mensajería:** RabbitMQ con exchange topic `orders.events`, mensajes persistentes y colas durables separadas para Notificaciones, Analítica IA y Auditoría Blockchain. Cada consumidor recibe confirmaciones y cancelaciones de forma independiente.
 - **Notificaciones:** Mailpit captura correos en el MVP local. En nube se conecta un proveedor real mediante un adaptador y secretos de entorno.
 - **IA:** servicio Python + FastAPI + scikit-learn que proyecta demanda diaria por artículo a 7 días y sugiere reposición. Usa eventos de pedidos para su proyección analítica; no cambia stock automáticamente. Si no hay historial suficiente, muestra ese estado y no inventa una predicción.
 - **Blockchain:** worker consumidor de eventos de pedidos que calcula y registra en un contrato el hash del evento confirmado/cancelado. El hash se calcula sobre campos de auditoría no personales (`event_id`, `order_id`, tipo, fecha e ítems); no se escriben nombres, correos ni identificadores de usuario en cadena. Desarrollo local con red Hardhat; demo final en Sepolia, red de prueba recomendada para desarrollar aplicaciones Ethereum.
 - **Nube final:** APIs y workers sin estado local, desplegados en contenedores; PostgreSQL y RabbitMQ persistentes, web con HTTPS y secretos fuera del repositorio. El proveedor concreto se elige al conocer presupuesto y cuentas disponibles.
-- **Ejecución local:** Docker Compose para PostgreSQL, RabbitMQ y Jaeger; los servicios no guardan sesión o estado de negocio en memoria local.
+- **Ejecución local:** Docker Compose para PostgreSQL, MongoDB, RabbitMQ y Jaeger; los servicios no guardan sesión o estado de negocio en memoria local.
 
 La separación de Catálogo y Pedidos es de API y despliegue. Compartir PostgreSQL es una decisión aprobada por el docente: Pedidos lee el precio/nombre y bloquea stock dentro de una transacción local; solo Catálogo escribe los datos del artículo y solo Pedidos escribe pedidos/stock. Cada servicio tendrá permisos limitados a su esquema más las lecturas necesarias. Esto conserva una transacción ACID sin transacción distribuida; si el volumen futuro exige separar bases, habrá que reemplazar la lectura compartida por cotización versionada o proyección local.
 
@@ -63,7 +63,7 @@ El `client_session_id` identifica la sesión de la app; el `trace_id` identifica
 ## Pendiente para el despliegue final
 
 1. Elegir proveedor de nube, dominio y proveedor de correo según presupuesto/cuentas disponibles.
-2. Actualizar el documento académico para registrar la excepción aprobada por el docente: PostgreSQL único en lugar de MongoDB + relacional.
+2. Actualizar el documento académico: usuarios en MongoDB (R-02) y resto en PostgreSQL.
 3. Cargar datos históricos de demostración para que el pronóstico IA tenga suficientes observaciones; separar claramente datos sintéticos de ventas reales.
 4. Crear contrato de auditoría y desplegarlo primero en Hardhat local; después publicar el contrato en Sepolia para la demo final.
 

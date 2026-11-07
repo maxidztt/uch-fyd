@@ -30,7 +30,7 @@ Los documentos originales están en `~/Descargas/` y no se duplican dentro de es
 
 ## Infraestructura local
 
-`compose.yaml` levanta PostgreSQL, RabbitMQ, Mailpit y Jaeger. Para desarrollo, copiá `.env.example` a `.env`; los comandos de inicio también levantan esos contenedores. Las credenciales incluidas son solo locales.
+`compose.yaml` levanta PostgreSQL, MongoDB (usuarios del servicio de identidad), RabbitMQ, Mailpit y Jaeger. Para desarrollo, copiá `.env.example` a `.env`; los comandos de inicio también levantan esos contenedores. Las credenciales incluidas son solo locales.
 
 El stack completo y los comandos de inicialización están en [`STACK.md`](STACK.md).
 
@@ -38,5 +38,6 @@ Después de la preparación inicial, iniciá todo con `mise exec -- npm run dev:
 
 Los comandos rápidos para el día a día están en [`INICIAR_LOCAL.md`](INICIAR_LOCAL.md).
 
+- MongoDB: `mongodb://localhost:27017/uchfyd_identity`
 - RabbitMQ Management: <http://localhost:15672>
 - Jaeger: <http://localhost:16686>
