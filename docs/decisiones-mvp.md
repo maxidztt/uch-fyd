@@ -28,15 +28,15 @@ El cliente envía una `Idempotency-Key` al confirmar. Se guarda con restricción
 
 El cliente puede cancelar sus propios pedidos y un administrador puede cancelar cualquiera. Solo se cancela un pedido `CONFIRMADO`; como el sistema no modela preparación ni envío, puede cancelarse hasta que el usuario o administrador lo cancele. En una transacción se bloquean pedido e inventario, se repone stock, cambia el estado y se escribe el evento outbox. Repetir una cancelación no repone stock dos veces.
 
-El publicador de outbox entrega los eventos a RabbitMQ después del commit. Así, una caída del broker no deja un pedido confirmado sin eventos pendientes. Cada evento tiene `event_id`; los consumidores procesan idempotentemente, confirman el mensaje solo después de persistir su resultado y reintentan fallas transitorias. Notificaciones, IA y Blockchain tienen colas propias enlazadas al exchange, así una caída de Blockchain no bloquea un correo ni una compra.
+El publicador de outbox entrega los eventos a RabbitMQ después del commit. Así, una caída del broker no deja un pedido confirmado sin eventos pendientes. Cada evento tiene `event_id`; los consumidores procesan idempotentemente, confirman el mensaje solo después de persistir su resultado y reintentan fallas transitorias. Notificaciones, IA y Blockchain tienen colas propias enlazadas al exchange, así una caída de Blockchain no bloquea un correo ni una compra. Para el MVP, Notificaciones ya consume confirmaciones/cancelaciones y guarda la entrega idempotente antes de confirmar el mensaje; la API HTTP local de Mailpit captura los correos.
 
 ## Trazabilidad
 
 - Al iniciar la app, el navegador crea un `client_session_id` aleatorio y lo conserva durante esa sesión. No contiene identidad ni datos personales.
-- Cada acción de negocio inicia un `trace_id` nuevo y lo propaga con `traceparent` de W3C. El backend agrega `span_id` y `service_name` a los logs.
-- Las llamadas entre servicios propagan el contexto. El evento outbox guarda el contexto de trazabilidad; el publicador lo copia a los headers del mensaje y Notificaciones crea un span consumidor enlazado al mismo trace.
+- Cada operación iniciada desde la web crea un `trace_id` nuevo; se propaga en `x-trace-id`. El backend agrega `span_id` y `service_name` a los logs y devuelve `traceparent` W3C para depuración. Los mensajes asíncronos continúan el trace de la operación que los generó.
+- El evento outbox guarda el `trace_id` y el span HTTP padre; el publicador crea un span productor y copia el contexto W3C a los headers RabbitMQ. Notificaciones crea un span consumidor enlazado al mismo recorrido.
 - Los errores se registran con `trace_id`, `client_session_id`, servicio, operación y resultado. La UI muestra un mensaje simple y el identificador de seguimiento, sin exponer detalles internos.
-- Instrumentación con OpenTelemetry. Para desarrollo se envían trazas a Jaeger local; la aplicación no depende de que Jaeger esté disponible para operar.
+- Exportación de spans en formato OTLP/HTTP compatible con OpenTelemetry. Para desarrollo se envían trazas a Jaeger local; la aplicación no depende de que Jaeger esté disponible para operar.
 - Los workers propagan el contexto de trazabilidad del evento a sus spans. El worker Blockchain registra el `event_id` junto con la referencia de transacción; la cadena guarda solo el hash calculado.
 
 El `client_session_id` identifica la sesión de la app; el `trace_id` identifica una operación completa. No se reutiliza un único trace id para toda la sesión.

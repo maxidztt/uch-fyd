@@ -2,10 +2,18 @@
   "name": "@uchfyd/blockchain-audit",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "tsx watch src/worker.ts" },
+  "scripts": {
+    "dev": "tsx watch src/worker.ts",
+    "chain": "hardhat node --network local --hostname 127.0.0.1",
+    "compile": "hardhat compile",
+    "deploy:local": "node scripts/deploy.mjs"
+  },
   "dependencies": {
     "amqplib": "^0.10.8",
     "ethers": "^6.0.0",
     "pg": "^8.0.0"
+  },
+  "devDependencies": {
+    "hardhat": "3.21.2"
   }
 }

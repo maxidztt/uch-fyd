@@ -1,0 +1,64 @@
+import jwt, { type JwtPayload } from 'jsonwebtoken';
+import type { FastifyReply, FastifyRequest, preHandlerHookHandler } from 'fastify';
+import { existsSync, readFileSync } from 'node:fs';
+import { isAbsolute, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+type Role = 'ADMIN' | 'CUSTOMER';
+export type AuthUser = { id: string; role: Role };
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    authUser: AuthUser | null;
+  }
+}
+
+const projectRoot = fileURLToPath(new URL('../../../', import.meta.url));
+const envPath = fileURLToPath(new URL('../../../.env', import.meta.url));
+if (existsSync(envPath)) process.loadEnvFile(envPath);
+
+const configuredPublicKey = process.env.JWT_PUBLIC_KEY_PATH ?? '.dev-keys/public.pem';
+const publicKeyPath = isAbsolute(configuredPublicKey)
+  ? configuredPublicKey
+  : resolve(projectRoot, configuredPublicKey);
+const publicKey = readFileSync(publicKeyPath, 'utf8');
+const issuer = process.env.JWT_ISSUER ?? 'uch-fyd-identity';
+
+async function authenticate(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  const authorization = request.headers.authorization;
+  const token = authorization?.startsWith('Bearer ') ? authorization.slice(7) : undefined;
+  if (!token) {
+    reply.code(401).send({ error: { code: 'UNAUTHENTICATED', message: 'Iniciá sesión para continuar.' } });
+    return;
+  }
+  try {
+    const payload = jwt.verify(token, publicKey, { algorithms: ['RS256'], audience: 'uch-fyd-api', issuer });
+    if (typeof payload === 'string' || !payload.sub || payload.token_type !== 'access') {
+      reply.code(401).send({ error: { code: 'INVALID_TOKEN', message: 'La sesión no es válida.' } });
+      return;
+    }
+    const claims = payload as JwtPayload & { role?: string };
+    if (claims.role !== 'ADMIN' && claims.role !== 'CUSTOMER') {
+      reply.code(401).send({ error: { code: 'INVALID_TOKEN', message: 'La sesión no es válida.' } });
+      return;
+    }
+    const userId = claims.sub;
+    if (!userId) {
+      reply.code(401).send({ error: { code: 'INVALID_TOKEN', message: 'La sesión no es válida.' } });
+      return;
+    }
+    request.authUser = { id: userId, role: claims.role };
+  } catch {
+    reply.code(401).send({ error: { code: 'INVALID_TOKEN', message: 'La sesión venció o no es válida.' } });
+  }
+}
+
+export const requireUser: preHandlerHookHandler = (request, reply) => authenticate(request, reply);
+
+export const requireAdmin: preHandlerHookHandler = async (request, reply) => {
+  await authenticate(request, reply);
+  if (reply.sent) return;
+  if (request.authUser?.role !== 'ADMIN') {
+    reply.code(403).send({ error: { code: 'FORBIDDEN', message: 'Esta acción requiere permisos de administrador.' } });
+  }
+};

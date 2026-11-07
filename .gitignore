@@ -1,6 +1,11 @@
 node_modules/
+.venv/
+__pycache__/
 dist/
 coverage/
+services/blockchain-audit/artifacts/
+services/blockchain-audit/cache/
+services/blockchain-audit/ignition/deployments/
 .env
 .env.*
 !.env.example

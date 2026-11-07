@@ -15,9 +15,19 @@
     "dev:identity": "npm run dev --workspace=@uchfyd/identity",
     "dev:catalog": "npm run dev --workspace=@uchfyd/catalog",
     "dev:commerce": "npm run dev --workspace=@uchfyd/commerce",
+    "dev:outbox": "npm run outbox --workspace=@uchfyd/commerce",
     "dev:notifications": "npm run dev --workspace=@uchfyd/notifications",
     "dev:blockchain-audit": "npm run dev --workspace=@uchfyd/blockchain-audit",
-    "bootstrap:admin": "tsx services/identity/src/bootstrap-admin.ts"
+    "dev:ai-analytics": "node scripts/run-ai-analytics.mjs",
+    "chain:local": "npm run chain --workspace=@uchfyd/blockchain-audit",
+    "contract:compile": "npm run compile --workspace=@uchfyd/blockchain-audit",
+    "contract:deploy:local": "npm run deploy:local --workspace=@uchfyd/blockchain-audit",
+    "dev:backend": "node scripts/dev-stack.mjs backend",
+    "dev:local": "node scripts/dev-stack.mjs all",
+    "bootstrap:admin": "tsx services/identity/src/bootstrap-admin.ts",
+    "typecheck:api": "tsc --noEmit -p tsconfig.backend.json",
+    "typecheck:web": "tsc --noEmit -p apps/web/tsconfig.json",
+    "typecheck": "npm run typecheck:api && npm run typecheck:web"
   },
   "devDependencies": {
     "@types/amqplib": "^0.10.7",
@@ -30,5 +40,8 @@
   "allowScripts": {
     "argon2@0.44.0": true,
     "esbuild@0.28.2": true
+  },
+  "overrides": {
+    "zod": "4.6.7"
   }
 }

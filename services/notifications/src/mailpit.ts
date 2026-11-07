@@ -1,0 +1,72 @@
+type Recipient = { Email: string; Name?: string };
+type MailpitMessage = {
+  From: Recipient;
+  To: Recipient[];
+  Subject: string;
+  Text: string;
+  HTML: string;
+  Headers: Record<string, string>;
+};
+
+const sendUrl = process.env.MAILPIT_SEND_URL ?? 'http://localhost:8025/api/v1/send';
+const fromEmail = process.env.NOTIFICATION_FROM_EMAIL ?? 'no-reply@uch-fyd.local';
+const fromName = process.env.NOTIFICATION_FROM_NAME ?? 'UCH-FyD';
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[character]!);
+}
+
+export async function sendOrderEmail(input: {
+  eventId: string;
+  eventType: 'ORDER_CONFIRMED' | 'ORDER_CANCELLED';
+  orderId: string;
+  recipientEmail: string;
+  recipientName: string;
+  totalAmount: string;
+  currency: string;
+  items: Array<{ name: string; quantity: number; unitPrice: string; lineTotal: string }>;
+}): Promise<string | null> {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.recipientEmail)) {
+    throw new Error('El evento tiene un correo de destino inválido.');
+  }
+  const confirmed = input.eventType === 'ORDER_CONFIRMED';
+  const title = confirmed ? 'Pedido confirmado' : 'Pedido cancelado';
+  const greeting = input.recipientName ? `Hola ${input.recipientName},` : 'Hola,';
+  const lines = input.items.map(item => `• ${item.quantity} × ${item.name} — ${input.currency} ${item.lineTotal}`);
+  const text = [greeting, '', confirmed
+    ? `Confirmamos tu pedido ${input.orderId}.`
+    : `Tu pedido ${input.orderId} fue cancelado y el stock fue restituido.`,
+  '', ...lines, '', `Total: ${input.currency} ${input.totalAmount}`, '', 'UCH-FyD'].join('\n');
+  const htmlItems = input.items.map(item => `<li>${item.quantity} × ${escapeHtml(item.name)} — ${escapeHtml(input.currency)} ${escapeHtml(item.lineTotal)}</li>`).join('');
+  const html = `<div style="font-family:Arial,sans-serif;color:#20242e"><p>${escapeHtml(greeting)}</p><h1>${title}</h1><p>${confirmed ? 'Confirmamos' : 'Cancelamos'} tu pedido <strong>${escapeHtml(input.orderId)}</strong>.</p><ul>${htmlItems}</ul><p>Total: <strong>${escapeHtml(input.currency)} ${escapeHtml(input.totalAmount)}</strong></p><p>UCH-FyD</p></div>`;
+  const message: MailpitMessage = {
+    From: { Email: fromEmail, Name: fromName },
+    To: [{ Email: input.recipientEmail, Name: input.recipientName }],
+    Subject: `${title} · ${input.orderId.slice(0, 8)}`,
+    Text: text,
+    HTML: html,
+    Headers: { 'X-Event-ID': input.eventId },
+  };
+  const response = await fetch(sendUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(message),
+    signal: AbortSignal.timeout(10_000),
+  });
+  const responseBody = await response.text();
+  if (!response.ok) throw new Error(`Mailpit respondió ${response.status}: ${responseBody.slice(0, 300)}`);
+  try {
+    const result = JSON.parse(responseBody) as { ID?: string; id?: string };
+    return result.ID ?? result.id ?? null;
+  } catch {
+    return null;
+  }
+}
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const envPath = fileURLToPath(new URL('../../../.env', import.meta.url));
+if (existsSync(envPath)) process.loadEnvFile(envPath);
+

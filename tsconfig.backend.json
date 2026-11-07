@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["services/**/*.ts", "packages/**/*.ts"],
+  "exclude": ["apps/web"]
+}

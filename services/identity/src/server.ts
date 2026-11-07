@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
+import { installHttpTracing } from '../../../packages/contracts/src/tracing.js';
 
 const projectRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const envPath = fileURLToPath(new URL('../../../.env', import.meta.url));
@@ -25,6 +26,15 @@ type UserRecord = {
   status: UserStatus;
   created_at: Date;
   activated_at: Date | null;
+};
+type PublicUser = {
+  id: string;
+  displayName: string;
+  email: string;
+  role: Role;
+  status: UserStatus;
+  createdAt: Date;
+  activatedAt: Date | null;
 };
 type RegisterBody = { displayName: string; email: string; password: string };
 type LoginBody = { email: string; password: string };
@@ -120,8 +130,12 @@ const requireAdmin: preHandlerHookHandler = async (request, reply) => {
   }
 };
 
-await app.register(cors, { origin: process.env.WEB_ORIGIN ?? 'http://localhost:5173' });
+await app.register(cors, {
+  origin: process.env.WEB_ORIGIN ?? 'http://localhost:5173',
+  exposedHeaders: ['x-trace-id', 'traceparent'],
+});
 await app.register(rateLimit, { global: false });
+installHttpTracing(app, 'identity');
 
 app.get('/health/live', async () => ({ status: 'ok', service: 'identity' }));
 app.get('/health/ready', async (_request, reply) => {
@@ -151,10 +165,11 @@ app.post<{ Body: RegisterBody }>(
 
     try {
       const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
-      const result = await pool.query<UserRecord>(
+      const result = await pool.query<PublicUser>(
         `INSERT INTO identity.users (id, display_name, email, password_hash)
          VALUES ($1, $2, $3, $4)
-         RETURNING id, display_name, email, role, status, created_at, activated_at`,
+         RETURNING id, display_name AS "displayName", email, role, status,
+                   created_at AS "createdAt", activated_at AS "activatedAt"`,
         [randomUUID(), displayName, email, passwordHash],
       );
       return reply.code(201).send({ user: result.rows[0] });
@@ -274,8 +289,9 @@ app.get<{ Querystring: { status?: string } }>(
     if (!['PENDING_ACTIVATION', 'ACTIVE', 'DISABLED'].includes(status)) {
       return sendError(reply, 400, 'INVALID_STATUS', 'El estado solicitado no es válido.');
     }
-    const result = await pool.query(
-      `SELECT id, display_name, email, role, status, created_at, activated_at
+    const result = await pool.query<PublicUser>(
+      `SELECT id, display_name AS "displayName", email, role, status,
+              created_at AS "createdAt", activated_at AS "activatedAt"
        FROM identity.users WHERE status = $1 ORDER BY created_at ASC LIMIT 100`,
       [status],
     );
@@ -290,10 +306,11 @@ app.post<{ Params: { userId: string } }>(
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(request.params.userId)) {
       return sendError(reply, 400, 'INVALID_USER_ID', 'El identificador del usuario no es válido.');
     }
-    const result = await pool.query(
+    const result = await pool.query<PublicUser>(
       `UPDATE identity.users SET status = 'ACTIVE', activated_at = now()
        WHERE id = $1 AND status = 'PENDING_ACTIVATION'
-       RETURNING id, display_name, email, role, status, created_at, activated_at`,
+       RETURNING id, display_name AS "displayName", email, role, status,
+                 created_at AS "createdAt", activated_at AS "activatedAt"`,
       [request.params.userId],
     );
     if (result.rowCount === 0) {
