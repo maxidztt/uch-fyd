@@ -12,3 +12,6 @@ services/blockchain-audit/ignition/deployments/
 .dev-keys/
 .DS_Store
 *.log
+
+# Notas locales con credenciales de prueba
+usuarios.md
