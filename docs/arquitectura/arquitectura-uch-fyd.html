@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>UCH-FyD — Guía de arquitectura</title>
+<style>
+  @page { size: A4; margin: 0; }
+  :root { --navy:#17324d; --blue:#2b6cb0; --teal:#0f9d8a; --amber:#e0a030; --red:#c0504d; --violet:#6b5bb5; --ink:#1f2933; --mute:#64748b; --line:#d5dde6; --soft:#f2f6fa; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Inter","Noto Sans","DejaVu Sans",Arial,sans-serif; color:var(--ink); font-size:10.2pt; line-height:1.45; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .page { width:210mm; height:297mm; padding:16mm 16mm 14mm; page-break-after:always; position:relative; overflow:hidden; }
+  .page:last-child { page-break-after:auto; }
+  h1 { font-size:26pt; margin:0 0 4px; color:var(--navy); letter-spacing:-.5px; }
+  h2 { font-size:15pt; color:var(--navy); margin:0 0 4px; padding-bottom:5px; border-bottom:3px solid var(--blue); display:flex; align-items:center; gap:10px; }
+  h2 .n { background:var(--blue); color:#fff; border-radius:50%; width:24px; height:24px; font-size:11pt; display:inline-flex; align-items:center; justify-content:center; }
+  h3 { font-size:11pt; margin:12px 0 3px; color:var(--navy); }
+  p { margin:5px 0; }
+  .lead { font-size:11.5pt; color:#334155; }
+  .foot { position:absolute; bottom:8mm; left:16mm; right:16mm; font-size:8pt; color:var(--mute); display:flex; justify-content:space-between; border-top:1px solid var(--line); padding-top:4px; }
+  .cover { background:linear-gradient(160deg,#17324d 0%,#1f4a73 60%,#0f9d8a 130%); color:#fff; padding:0; }
+  .cover .in { padding:30mm 20mm; }
+  .cover h1 { color:#fff; font-size:38pt; margin-top:40mm; }
+  .cover .sub { font-size:15pt; opacity:.9; max-width:140mm; }
+  .chips { display:flex; flex-wrap:wrap; gap:7px; margin-top:12mm; }
+  .chip { background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.3); border-radius:99px; padding:4px 12px; font-size:9.5pt; }
+  .grid { display:grid; gap:9px; }
+  .g2 { grid-template-columns:1fr 1fr; } .g3 { grid-template-columns:1fr 1fr 1fr; }
+  .card { border:1px solid var(--line); border-radius:8px; padding:8px 11px; background:#fff; break-inside:avoid; }
+  .card h4 { margin:0 0 2px; font-size:10.3pt; }
+  .card p { margin:2px 0; font-size:9.3pt; }
+  .tag { display:inline-block; font-size:7.8pt; padding:1px 7px; border-radius:99px; color:#fff; margin-right:4px; vertical-align:middle; }
+  .why { border-left:4px solid var(--amber); background:#fff8ea; padding:6px 10px; border-radius:0 6px 6px 0; font-size:9.3pt; margin:6px 0; }
+  .why b { color:#8a5a00; }
+  .note { background:var(--soft); border-radius:8px; padding:8px 12px; font-size:9.5pt; margin:8px 0; }
+  table { width:100%; border-collapse:collapse; font-size:9pt; margin:6px 0; }
+  th { background:var(--navy); color:#fff; text-align:left; padding:5px 8px; font-weight:600; }
+  td { padding:5px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr:nth-child(even) td { background:var(--soft); }
+  svg { display:block; width:100%; height:auto; }
+  svg text { font-family:"Inter","Noto Sans","DejaVu Sans",Arial,sans-serif; }
+  code { background:#eef2f6; padding:0 4px; border-radius:3px; font-size:9pt; }
+</style>
+</head>
+<body>
+
+<!-- ============ 1. PORTADA ============ -->
+<section class="page cover">
+  <div class="in">
+    <div style="font-size:11pt;letter-spacing:3px;opacity:.8">UCH · FACULTAD DE SISTEMAS</div>
+    <h1>UCH-FyD</h1>
+    <div class="sub">Guía visual de la arquitectura: cómo está armado el sistema, cómo se conectan sus partes y por qué se decidió así.</div>
+    <div class="chips">
+      <span class="chip">Identidad</span><span class="chip">Catálogo</span><span class="chip">Comercio</span>
+      <span class="chip">Mensajería</span><span class="chip">Notificaciones</span><span class="chip">IA de demanda</span><span class="chip">Auditoría blockchain</span>
+    </div>
+    <div style="position:absolute;bottom:22mm;left:20mm;right:20mm;font-size:10pt;opacity:.85">
+      Documento para lectores sin conocimiento previo del sistema · Noviembre 2026
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2. QUÉ ES + VISTA GENERAL ============ -->
+<section class="page">
+  <h2><span class="n">1</span>Qué es UCH-FyD</h2>
+  <p class="lead">Un sistema web para <b>administrar usuarios, catálogo, stock y pedidos</b>. Hay dos tipos de usuario: el <b>cliente</b> (compra) y el <b>administrador</b> (gestiona todo).</p>
+  <div class="grid g3" style="margin-top:8px">
+    <div class="card"><h4 style="color:var(--blue)">Cliente</h4><p>Se registra, espera activación, mira el catálogo, arma pedidos con varios artículos y puede cancelarlos.</p></div>
+    <div class="card"><h4 style="color:var(--teal)">Administrador</h4><p>Activa cuentas, crea artículos, ajusta stock, ve todos los pedidos, el pronóstico de demanda y la actividad.</p></div>
+    <div class="card"><h4 style="color:var(--violet)">Sistema (automático)</h4><p>Envía correos, registra una huella inmutable de cada pedido en blockchain y proyecta la demanda a 7 días.</p></div>
+  </div>
+
+  <h2 style="margin-top:16px"><span class="n">2</span>Vista general: las capas</h2>
+  <p>El sistema se divide en capas. Cada una hace <b>una sola cosa</b> y se comunica con las demás por contratos claros (HTTP o mensajes).</p>
+
+  <svg viewBox="0 0 760 520" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#64748b"/></marker>
+    </defs>
+    <!-- etiquetas de capa -->
+    <g font-size="11" font-weight="700" fill="#64748b">
+      <text x="6" y="26">CAPA 1 · INTERFAZ</text>
+      <text x="6" y="112">CAPA 2 · APIs</text>
+      <text x="6" y="256">CAPA 3 · MENSAJERÍA</text>
+      <text x="6" y="334">CAPA 4 · WORKERS</text>
+      <text x="6" y="436">CAPA 5 · DATOS</text>
+    </g>
+    <!-- web -->
+    <rect x="230" y="34" width="300" height="46" rx="10" fill="#2b6cb0"/>
+    <text x="380" y="55" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">Web (React + Vite)</text>
+    <text x="380" y="71" text-anchor="middle" fill="#dbeafe" font-size="10">Pestañas para cliente y admin · celular y notebook</text>
+    <!-- APIs -->
+    <g font-size="12" font-weight="700" fill="#fff" text-anchor="middle">
+      <rect x="20" y="124" width="160" height="62" rx="9" fill="#17324d"/><text x="100" y="148">Identidad</text><text x="100" y="166" font-size="10" font-weight="400" fill="#cbd5e1">login · roles · tokens</text><text x="100" y="180" font-size="9" font-weight="400" fill="#94a3b8">:3001</text>
+      <rect x="200" y="124" width="160" height="62" rx="9" fill="#17324d"/><text x="280" y="148">Catálogo</text><text x="280" y="166" font-size="10" font-weight="400" fill="#cbd5e1">artículos y precios</text><text x="280" y="180" font-size="9" font-weight="400" fill="#94a3b8">:3002</text>
+      <rect x="380" y="124" width="160" height="62" rx="9" fill="#17324d"/><text x="460" y="148">Comercio</text><text x="460" y="166" font-size="10" font-weight="400" fill="#cbd5e1">pedidos y stock</text><text x="460" y="180" font-size="9" font-weight="400" fill="#94a3b8">:3003</text>
+      <rect x="560" y="124" width="160" height="62" rx="9" fill="#6b5bb5"/><text x="640" y="148">Analítica IA</text><text x="640" y="166" font-size="10" font-weight="400" fill="#e9e5ff">pronóstico (consulta)</text><text x="640" y="180" font-size="9" font-weight="400" fill="#d4ccff">:3004 · Python</text>
+    </g>
+    <!-- web → apis -->
+    <g stroke="#64748b" stroke-width="1.6" fill="none" marker-end="url(#a)">
+      <path d="M300 80 L110 122"/><path d="M345 80 L280 122"/><path d="M415 80 L460 122"/><path d="M460 80 L630 122"/>
+    </g>
+    <text x="372" y="104" font-size="9.5" fill="#64748b" text-anchor="middle">REST + JWT</text>
+    <!-- Identidad emite JWT -->
+    <text x="190" y="214" font-size="9.5" fill="#64748b" text-anchor="middle">Catálogo, Comercio y Analítica solo verifican el token con la clave pública</text>
+    <!-- Comercio → outbox → rabbit -->
+    <rect x="395" y="205" width="130" height="30" rx="6" fill="#fff8ea" stroke="#e0a030" stroke-width="1.5"/>
+    <text x="460" y="224" font-size="10.5" text-anchor="middle" fill="#8a5a00" font-weight="700">Outbox (publicador)</text>
+    <path d="M460 186 L460 205" stroke="#64748b" stroke-width="1.6" marker-end="url(#a)"/>
+    <rect x="120" y="262" width="520" height="44" rx="10" fill="#e0a030"/>
+    <text x="380" y="282" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">RabbitMQ · exchange "orders.events"</text>
+    <text x="380" y="297" text-anchor="middle" fill="#fff" font-size="10">pedido confirmado / cancelado → 3 colas durables, una por consumidor</text>
+    <path d="M460 235 L460 260" stroke="#64748b" stroke-width="1.6" marker-end="url(#a)"/>
+    <!-- workers -->
+    <g font-size="12" font-weight="700" fill="#fff" text-anchor="middle">
+      <rect x="40" y="346" width="200" height="60" rx="9" fill="#0f9d8a"/><text x="140" y="370">Notificaciones</text><text x="140" y="388" font-size="10" font-weight="400" fill="#d1fae5">envía el correo del pedido</text>
+      <rect x="280" y="346" width="200" height="60" rx="9" fill="#6b5bb5"/><text x="380" y="370">IA (consumidor)</text><text x="380" y="388" font-size="10" font-weight="400" fill="#e9e5ff">acumula demanda diaria</text>
+      <rect x="520" y="346" width="200" height="60" rx="9" fill="#c0504d"/><text x="620" y="370">Auditoría blockchain</text><text x="620" y="388" font-size="10" font-weight="400" fill="#fde2e0">ancla el hash del evento</text>
+    </g>
+    <g stroke="#64748b" stroke-width="1.6" fill="none" marker-end="url(#a)">
+      <path d="M200 306 L150 344"/><path d="M380 306 L380 344"/><path d="M560 306 L610 344"/>
+    </g>
+    <!-- datos -->
+    <g font-size="11.5" font-weight="700" fill="#17324d" text-anchor="middle">
+      <rect x="20" y="446" width="170" height="56" rx="9" fill="#e6eef7" stroke="#2b6cb0"/><text x="105" y="470">PostgreSQL</text><text x="105" y="488" font-size="9.5" font-weight="400" fill="#475569">5 esquemas, uno por servicio</text>
+      <rect x="205" y="446" width="150" height="56" rx="9" fill="#e6f5ec" stroke="#0f9d8a"/><text x="280" y="470">MongoDB</text><text x="280" y="488" font-size="9.5" font-weight="400" fill="#475569">usuarios y sesiones</text>
+      <rect x="370" y="446" width="170" height="56" rx="9" fill="#e6f5ec" stroke="#0f9d8a"/><text x="455" y="470">Correo</text><text x="455" y="488" font-size="9.5" font-weight="400" fill="#475569">Mailpit (local) · Resend (nube)</text>
+      <rect x="555" y="446" width="185" height="56" rx="9" fill="#fdecea" stroke="#c0504d"/><text x="647" y="470">Blockchain</text><text x="647" y="488" font-size="9.5" font-weight="400" fill="#475569">Hardhat (local) · Sepolia (demo)</text>
+    </g>
+    <g stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="4 3" fill="none" marker-end="url(#a)">
+      <path d="M140 406 L450 444"/><path d="M620 406 L640 444"/>
+    </g>
+  </svg>
+  <div class="foot"><span>UCH-FyD · Guía de arquitectura</span><span>2</span></div>
+</section>
+
+<!-- ============ 3. CAPAS EN DETALLE ============ -->
+<section class="page">
+  <h2><span class="n">3</span>Cada pieza, en breve</h2>
+  <div class="grid g2" style="margin-top:8px">
+    <div class="card"><h4><span class="tag" style="background:#2b6cb0">Capa 1</span>Web</h4>
+      <p>Aplicación de una sola página (React 19 + Vite + TypeScript). Habla con las APIs por REST. Tiene pestañas distintas para cliente y admin (incluye <i>Actividad</i> y <i>Pronóstico</i>). Cada acción genera un <code>trace_id</code> para poder seguirla.</p></div>
+    <div class="card"><h4><span class="tag" style="background:#17324d">Capa 2</span>Identidad</h4>
+      <p>Registro, login, cierre de sesión y activación de cuentas por el admin. Contraseñas con <b>Argon2id</b>. Emite un token <b>JWT RS256</b> de vida corta (15 min) y un <i>refresh token</i> revocable, guardado como hash. Usuarios en <b>MongoDB</b>.</p></div>
+    <div class="card"><h4><span class="tag" style="background:#17324d">Capa 2</span>Catálogo</h4>
+      <p>Alta, edición y consulta de artículos (código, nombre, precio). <b>Solo este servicio escribe</b> datos del artículo. Los clientes ven lo publicado; el admin ve todo.</p></div>
+    <div class="card"><h4><span class="tag" style="background:#17324d">Capa 2</span>Comercio</h4>
+      <p>El corazón del negocio: <b>pedidos e inventario</b>. Es el único que modifica stock y pedidos. Confirma y cancela de forma atómica, evita duplicados con <code>Idempotency-Key</code> y guarda cada evento en la tabla <i>outbox</i>.</p></div>
+    <div class="card"><h4><span class="tag" style="background:#e0a030">Capa 3</span>RabbitMQ</h4>
+      <p>Cartero del sistema. Recibe los eventos <code>orders.confirmed</code> y <code>orders.cancelled</code> y los copia a una <b>cola propia por consumidor</b>. Mensajes persistentes: si algo se cae, no se pierden.</p></div>
+    <div class="card"><h4><span class="tag" style="background:#0f9d8a">Capa 4</span>Notificaciones</h4>
+      <p>Consume eventos y manda el correo al cliente. Guarda cada entrega para <b>no reenviar</b> el mismo correo dos veces. Tras 5 fallos, el mensaje pasa a una cola de fallidos.</p></div>
+    <div class="card"><h4><span class="tag" style="background:#6b5bb5">Capa 4</span>Analítica IA</h4>
+      <p>Python + FastAPI + scikit-learn. Suma la demanda diaria de cada artículo y proyecta <b>7 días</b> con un <i>Random Forest</i>. Recomienda reposición pero <b>nunca toca el stock</b>: decide el admin. Si hay menos de 28 días con ventas, avisa "falta historial".</p></div>
+    <div class="card"><h4><span class="tag" style="background:#c0504d">Capa 4</span>Auditoría blockchain</h4>
+      <p>Calcula un <b>hash</b> de cada evento y lo registra en un contrato inteligente (<code>EventAnchor</code>). Sirve como prueba de que el historial no fue alterado. No guarda datos personales en la cadena.</p></div>
+  </div>
+
+  <h3>Cómo se conectan: dos formas de hablar</h3>
+  <svg viewBox="0 0 760 150" xmlns="http://www.w3.org/2000/svg">
+    <defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#64748b"/></marker></defs>
+    <rect x="0" y="0" width="372" height="146" rx="10" fill="#e6eef7"/>
+    <text x="186" y="22" text-anchor="middle" font-size="12" font-weight="700" fill="#17324d">Síncrona (HTTP / REST)</text>
+    <rect x="22" y="48" width="90" height="40" rx="7" fill="#2b6cb0"/><text x="67" y="72" text-anchor="middle" font-size="11" fill="#fff" font-weight="700">Web</text>
+    <rect x="260" y="48" width="90" height="40" rx="7" fill="#17324d"/><text x="305" y="72" text-anchor="middle" font-size="11" fill="#fff" font-weight="700">API</text>
+    <path d="M114 60 L258 60" stroke="#64748b" stroke-width="1.6" marker-end="url(#b)"/><path d="M258 78 L114 78" stroke="#64748b" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#b)"/>
+    <text x="186" y="53" text-anchor="middle" font-size="9" fill="#475569">pedido</text><text x="186" y="94" text-anchor="middle" font-size="9" fill="#475569">respuesta inmediata</text>
+    <text x="186" y="122" text-anchor="middle" font-size="10" fill="#334155">Para lo que el usuario necesita ver ya.</text>
+    <rect x="388" y="0" width="372" height="146" rx="10" fill="#fff4de"/>
+    <text x="574" y="22" text-anchor="middle" font-size="12" font-weight="700" fill="#8a5a00">Asíncrona (mensajes)</text>
+    <rect x="404" y="48" width="86" height="40" rx="7" fill="#17324d"/><text x="447" y="72" text-anchor="middle" font-size="11" fill="#fff" font-weight="700">Comercio</text>
+    <rect x="530" y="48" width="86" height="40" rx="7" fill="#e0a030"/><text x="573" y="72" text-anchor="middle" font-size="11" fill="#fff" font-weight="700">RabbitMQ</text>
+    <rect x="654" y="48" width="92" height="40" rx="7" fill="#0f9d8a"/><text x="700" y="72" text-anchor="middle" font-size="11" fill="#fff" font-weight="700">Workers</text>
+    <path d="M492 68 L528 68" stroke="#64748b" stroke-width="1.6" marker-end="url(#b)"/><path d="M618 68 L652 68" stroke="#64748b" stroke-width="1.6" marker-end="url(#b)"/>
+    <text x="574" y="122" text-anchor="middle" font-size="10" fill="#334155">Para tareas que pueden tardar o fallar sin frenar la compra.</text>
+  </svg>
+  <div class="foot"><span>UCH-FyD · Guía de arquitectura</span><span>3</span></div>
+</section>
+
+<!-- ============ 4. FLUJO DE UN PEDIDO ============ -->
+<section class="page">
+  <h2><span class="n">4</span>El recorrido de un pedido</h2>
+  <p>Este es el flujo central. Lo importante: la compra se confirma <b>rápido y sin depender</b> del correo, la IA ni la blockchain.</p>
+  <svg viewBox="0 0 760 430" xmlns="http://www.w3.org/2000/svg">
+    <defs><marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#64748b"/></marker></defs>
+    <!-- Paso 1 -->
+    <g text-anchor="middle">
+      <circle cx="40" cy="48" r="14" fill="#2b6cb0"/><text x="40" y="53" fill="#fff" font-size="13" font-weight="700">1</text>
+      <rect x="64" y="22" width="150" height="52" rx="9" fill="#e6eef7" stroke="#2b6cb0"/><text x="139" y="44" font-size="11.5" font-weight="700" fill="#17324d">El cliente confirma</text><text x="139" y="60" font-size="9.5" fill="#475569">envía carrito + Idempotency-Key</text>
+    </g>
+    <path d="M216 48 L262 48" stroke="#64748b" stroke-width="1.8" marker-end="url(#c)"/>
+    <!-- Transacción -->
+    <rect x="266" y="10" width="480" height="130" rx="12" fill="#f2f6fa" stroke="#17324d" stroke-width="2"/>
+    <circle cx="292" cy="38" r="14" fill="#17324d"/><text x="292" y="43" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">2</text>
+    <text x="316" y="43" font-size="12.5" font-weight="700" fill="#17324d">Comercio: UNA transacción PostgreSQL (todo o nada)</text>
+    <g font-size="10.5" fill="#334155">
+      <text x="284" y="68">✔ Valida existencia y bloquea el stock (en orden de código)</text>
+      <text x="284" y="86">✔ Congela nombre y precio de cada línea</text>
+      <text x="284" y="104">✔ Descuenta el stock</text>
+      <text x="284" y="122">✔ Guarda el pedido + el evento en la tabla <tspan font-weight="700">outbox</tspan></text>
+    </g>
+    <!-- respuesta -->
+    <g text-anchor="middle">
+      <circle cx="40" cy="188" r="14" fill="#0f9d8a"/><text x="40" y="193" fill="#fff" font-size="13" font-weight="700">3</text>
+      <rect x="64" y="162" width="150" height="52" rx="9" fill="#e6f5ec" stroke="#0f9d8a"/><text x="139" y="184" font-size="11.5" font-weight="700" fill="#17324d">Respuesta inmediata</text><text x="139" y="200" font-size="9.5" fill="#475569">"Pedido confirmado" + trace_id</text>
+    </g>
+    <path d="M300 142 L216 176" stroke="#64748b" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#c)"/>
+    <!-- a partir de aquí asincrono -->
+    <text x="380" y="198" font-size="10.5" fill="#8a5a00" font-weight="700">▼ A partir de acá todo es asíncrono: no frena la compra</text>
+    <g text-anchor="middle">
+      <circle cx="40" cy="258" r="14" fill="#e0a030"/><text x="40" y="263" fill="#fff" font-size="13" font-weight="700">4</text>
+      <rect x="64" y="232" width="190" height="52" rx="9" fill="#fff4de" stroke="#e0a030"/><text x="159" y="254" font-size="11.5" font-weight="700" fill="#17324d">Publicador de outbox</text><text x="159" y="270" font-size="9.5" fill="#475569">lee eventos pendientes y reintenta</text>
+      <circle cx="288" cy="258" r="14" fill="#e0a030"/><text x="288" y="263" fill="#fff" font-size="13" font-weight="700">5</text>
+      <rect x="312" y="232" width="200" height="52" rx="9" fill="#e0a030"/><text x="412" y="254" font-size="11.5" font-weight="700" fill="#fff">RabbitMQ</text><text x="412" y="270" font-size="9.5" fill="#fff">exchange orders.events → 3 colas</text>
+    </g>
+    <path d="M256 258 L286 258" stroke="#64748b" stroke-width="1.8" marker-end="url(#c)"/><path d="M514 258 L540 258" stroke="#64748b" stroke-width="1.8"/>
+    <path d="M412 286 L412 316" stroke="#64748b" stroke-width="1.8"/><path d="M140 316 L690 316" stroke="#64748b" stroke-width="1.8" fill="none"/>
+    <path d="M140 316 L140 336" stroke="#64748b" stroke-width="1.8" marker-end="url(#c)"/><path d="M412 316 L412 336" stroke="#64748b" stroke-width="1.8" marker-end="url(#c)"/><path d="M690 316 L690 336" stroke="#64748b" stroke-width="1.8" marker-end="url(#c)"/>
+    <g text-anchor="middle">
+      <rect x="50" y="338" width="180" height="76" rx="9" fill="#0f9d8a"/><text x="140" y="362" font-size="11.5" font-weight="700" fill="#fff">6a · Notificaciones</text><text x="140" y="380" font-size="9.5" fill="#d1fae5">manda el correo al cliente</text><text x="140" y="396" font-size="9.5" fill="#d1fae5">(Mailpit / Resend)</text>
+      <rect x="322" y="338" width="180" height="76" rx="9" fill="#6b5bb5"/><text x="412" y="362" font-size="11.5" font-weight="700" fill="#fff">6b · Analítica IA</text><text x="412" y="380" font-size="9.5" fill="#e9e5ff">suma la demanda del día</text><text x="412" y="396" font-size="9.5" fill="#e9e5ff">(las cancelaciones la restan)</text>
+      <rect x="600" y="338" width="180" height="76" rx="9" fill="#c0504d"/><text x="690" y="362" font-size="11.5" font-weight="700" fill="#fff">6c · Blockchain</text><text x="690" y="380" font-size="9.5" fill="#fde2e0">guarda el hash del evento</text><text x="690" y="396" font-size="9.5" fill="#fde2e0">en el contrato EventAnchor</text>
+    </g>
+    <text x="545" y="262" font-size="10" fill="#475569">una cola por consumidor ↓</text>
+  </svg>
+
+  <div class="why"><b>Patrón Outbox.</b> Guardar el pedido y publicar el mensaje son dos operaciones en sistemas distintos; si una falla y la otra no, queda un pedido sin aviso (o un aviso sin pedido). Solución: el evento se escribe <i>dentro de la misma transacción</i> que el pedido, y un publicador aparte lo envía a RabbitMQ después, con reintentos. Si RabbitMQ está caído, el evento espera en la base y no se pierde.</div>
+  <div class="why"><b>Idempotencia en todos lados.</b> El cliente manda una <code>Idempotency-Key</code>: si reintenta por un corte de red, recibe el mismo pedido, no uno nuevo. Cada evento tiene un <code>event_id</code> y los consumidores recuerdan los que ya procesaron, así que un mensaje repetido no manda dos correos ni suma dos veces.</div>
+  <div class="why"><b>Cancelación.</b> Solo se cancela un pedido <code>CONFIRMADO</code>. En una transacción se bloquea el pedido y el stock, se repone el inventario, cambia el estado y se escribe el evento <code>orders.cancelled</code>. Cancelar dos veces no repone dos veces.</div>
+  <div class="foot"><span>UCH-FyD · Guía de arquitectura</span><span>4</span></div>
+</section>
+
+<!-- ============ 5. DATOS ============ -->
+<section class="page">
+  <h2><span class="n">5</span>Dónde viven los datos</h2>
+  <p>Hay <b>dos motores</b>: PostgreSQL (casi todo) y MongoDB (solo usuarios). Dentro de PostgreSQL cada servicio tiene su propio <b>esquema</b> y solo él escribe en él.</p>
+  <svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg">
+    <rect x="0" y="0" width="560" height="326" rx="12" fill="#e6eef7" stroke="#2b6cb0" stroke-width="1.5"/>
+    <text x="16" y="24" font-size="13" font-weight="700" fill="#17324d">PostgreSQL 18</text>
+    <g font-size="10">
+      <rect x="16" y="40" width="165" height="108" rx="8" fill="#fff" stroke="#17324d"/><text x="26" y="58" font-weight="700" fill="#17324d" font-size="11">esquema catalog</text><text x="26" y="76" fill="#334155">products</text><text x="26" y="93" fill="#64748b" font-size="9">escribe: Catálogo</text><text x="26" y="108" fill="#64748b" font-size="9">lee: Comercio (precio, nombre)</text>
+      <rect x="196" y="40" width="190" height="108" rx="8" fill="#fff" stroke="#17324d"/><text x="206" y="58" font-weight="700" fill="#17324d" font-size="11">esquema commerce</text><text x="206" y="75" fill="#334155">inventory · inventory_adjustments</text><text x="206" y="90" fill="#334155">orders · order_items</text><text x="206" y="105" fill="#334155">outbox_events</text><text x="206" y="125" fill="#64748b" font-size="9">escribe: solo Comercio</text>
+      <rect x="401" y="40" width="145" height="108" rx="8" fill="#fff" stroke="#0f9d8a"/><text x="411" y="58" font-weight="700" fill="#17324d" font-size="11">esquema notifications</text><text x="411" y="76" fill="#334155">deliveries</text><text x="411" y="93" fill="#64748b" font-size="9">qué correos ya salieron</text><text x="411" y="108" fill="#64748b" font-size="9">escribe: Notificaciones</text>
+      <rect x="16" y="166" width="260" height="140" rx="8" fill="#fff" stroke="#6b5bb5"/><text x="26" y="184" font-weight="700" fill="#17324d" font-size="11">esquema analytics</text><text x="26" y="202" fill="#334155">processed_events · order_demand</text><text x="26" y="217" fill="#334155">daily_demand · demand_forecasts</text><text x="26" y="237" fill="#64748b" font-size="9">escribe: Analítica IA</text><text x="26" y="252" fill="#64748b" font-size="9">Guarda qué eventos ya procesó y la</text><text x="26" y="266" fill="#64748b" font-size="9">demanda por día de cada artículo.</text>
+      <rect x="292" y="166" width="254" height="140" rx="8" fill="#fff" stroke="#c0504d"/><text x="302" y="184" font-weight="700" fill="#17324d" font-size="11">esquema audit</text><text x="302" y="202" fill="#334155">processed_events · blockchain_anchors</text><text x="302" y="222" fill="#64748b" font-size="9">escribe: Auditoría blockchain</text><text x="302" y="237" fill="#64748b" font-size="9">Guarda event_id, hash y referencia de la</text><text x="302" y="251" fill="#64748b" font-size="9">transacción en cadena.</text>
+    </g>
+    <rect x="580" y="0" width="180" height="326" rx="12" fill="#e6f5ec" stroke="#0f9d8a" stroke-width="1.5"/>
+    <text x="596" y="24" font-size="13" font-weight="700" fill="#17324d">MongoDB 8</text>
+    <g font-size="10">
+      <rect x="594" y="40" width="152" height="86" rx="8" fill="#fff" stroke="#0f9d8a"/><text x="604" y="58" font-weight="700" fill="#17324d" font-size="11">users</text><text x="604" y="76" fill="#334155">email único</text><text x="604" y="91" fill="#334155">hash Argon2id · rol</text><text x="604" y="106" fill="#64748b" font-size="9">escribe: Identidad</text>
+      <rect x="594" y="136" width="152" height="86" rx="8" fill="#fff" stroke="#0f9d8a"/><text x="604" y="154" font-weight="700" fill="#17324d" font-size="11">refresh_tokens</text><text x="604" y="172" fill="#334155">guardados como hash</text><text x="604" y="187" fill="#334155">vencen solos (TTL)</text>
+      <text x="604" y="250" fill="#475569" font-size="9.5">Pedirlo así fue un</text><text x="604" y="264" fill="#475569" font-size="9.5">requisito del Hito 2 (R-02).</text>
+    </g>
+  </svg>
+  <div class="why"><b>¿Por qué una sola base para casi todo?</b> El docente permitió usar una única base durante el desarrollo. Así Comercio puede leer el precio y bloquear el stock <i>dentro de una misma transacción</i>, sin transacciones distribuidas. Los servicios siguen separados por esquema y permisos. Los pedidos guardan una <b>copia congelada</b> (nombre, precio, datos del cliente), así que no dependen de leer MongoDB ni de que el catálogo cambie después.</div>
+  <div class="note"><b>Si el sistema crece:</b> se pueden mover los esquemas a bases separadas. El único acople a reemplazar es la lectura de precios (por una cotización versionada o una copia local en Comercio).</div>
+
+  <h2 style="margin-top:12px"><span class="n">6</span>Pronóstico de demanda (IA)</h2>
+  <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg">
+    <defs><marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#64748b"/></marker></defs>
+    <g text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff">
+      <rect x="0" y="14" width="130" height="58" rx="8" fill="#e0a030"/><text x="65" y="40">Eventos de</text><text x="65" y="56">pedidos</text>
+      <rect x="160" y="14" width="130" height="58" rx="8" fill="#6b5bb5"/><text x="225" y="40">Demanda diaria</text><text x="225" y="56">por artículo</text>
+      <rect x="320" y="14" width="130" height="58" rx="8" fill="#6b5bb5"/><text x="385" y="40">Random Forest</text><text x="385" y="56">(scikit-learn)</text>
+      <rect x="480" y="14" width="130" height="58" rx="8" fill="#6b5bb5"/><text x="545" y="40">Proyección</text><text x="545" y="56">a 7 días</text>
+      <rect x="640" y="14" width="120" height="58" rx="8" fill="#0f9d8a"/><text x="700" y="36">Reposición =</text><text x="700" y="52" font-size="9.5">demanda − stock</text>
+    </g>
+    <g stroke="#64748b" stroke-width="1.6" marker-end="url(#d)"><path d="M132 43 L158 43"/><path d="M292 43 L318 43"/><path d="M452 43 L478 43"/><path d="M612 43 L638 43"/></g>
+  </svg>
+  <p style="font-size:9.3pt">Con menos de <b>28 días con ventas</b> el sistema responde "historial insuficiente" en vez de inventar un número. Para la demo existe una serie sintética <b>claramente marcada</b> como tal. La decisión de comprar sigue siendo del administrador.</p>
+  <div class="foot"><span>UCH-FyD · Guía de arquitectura</span><span>5</span></div>
+</section>
+
+<!-- ============ 7. DECISIONES ============ -->
+<section class="page">
+  <h2><span class="n">7</span>Las decisiones clave y su porqué</h2>
+  <table>
+    <tr><th style="width:23%">Decisión</th><th>Por qué</th></tr>
+    <tr><td><b>Servicios separados</b> (Identidad, Catálogo, Comercio…)</td><td>Cada uno tiene una responsabilidad clara; se puede desplegar y escalar por separado, y una falla en uno no tumba al resto.</td></tr>
+    <tr><td><b>Monorepo TypeScript</b> con workspaces</td><td>Un solo lenguaje para web y APIs; los contratos y tipos se comparten sin mezclar responsabilidades.</td></tr>
+    <tr><td><b>Fastify</b> en las APIs</td><td>Liviano y rápido; mismo stack que la web, menos cosas para aprender y mantener.</td></tr>
+    <tr><td><b>JWT RS256</b> (clave privada/pública)</td><td>Solo Identidad puede <i>firmar</i> tokens; los demás servicios solo <i>verifican</i> con la clave pública. No hay que compartir secretos ni llamar a Identidad en cada pedido.</td></tr>
+    <tr><td><b>Argon2id</b> + refresh token hasheado</td><td>Estándar actual para contraseñas. Si se filtra la base, no se pueden usar los tokens ni leer las claves.</td></tr>
+    <tr><td><b>Un solo dueño por dato</b></td><td>Solo Catálogo escribe artículos; solo Comercio escribe stock y pedidos. Evita conflictos y deja claro quién responde por qué.</td></tr>
+    <tr><td><b>Transacción ACID</b> en el pedido</td><td>Descontar stock y guardar el pedido tiene que ser todo o nada. Nunca se vende lo que no hay.</td></tr>
+    <tr><td><b>Outbox + RabbitMQ</b></td><td>Los efectos secundarios (correo, IA, blockchain) no pueden frenar ni romper la compra. Una caída del broker no pierde eventos.</td></tr>
+    <tr><td><b>Una cola por consumidor</b></td><td>Si Blockchain falla, el correo igual sale. Cada uno avanza a su ritmo y reintenta solo.</td></tr>
+    <tr><td><b>Blockchain solo guarda hashes</b></td><td>Prueba de integridad sin exponer datos personales. Cualquiera compara el hash en cadena con el evento guardado.</td></tr>
+    <tr><td><b>IA recomienda, no actúa</b></td><td>Una predicción equivocada no debe cambiar stock sola. La decisión final es humana.</td></tr>
+    <tr><td><b>Importes en decimal exacto</b> (ARS)</td><td>Nunca <code>float</code> para dinero: evita errores de redondeo.</td></tr>
+    <tr><td><b>Servicios sin estado local</b></td><td>Cualquier instancia atiende cualquier pedido; es la base para escalar agregando copias.</td></tr>
+  </table>
+
+  <h2 style="margin-top:12px"><span class="n">8</span>Seguridad y trazabilidad</h2>
+  <div class="grid g2">
+    <div class="card"><h4 style="color:var(--red)">Seguridad</h4>
+      <p>• Cuentas nuevas quedan <b>pendientes</b> hasta que un admin las activa.</p>
+      <p>• Roles <code>ADMIN</code> y <code>CUSTOMER</code> verificados en cada API.</p>
+      <p>• El primer admin se crea con una tarea de arranque, no por registro público.</p>
+      <p>• Secretos y claves fuera del repositorio.</p></div>
+    <div class="card"><h4 style="color:var(--blue)">Trazabilidad</h4>
+      <p>• Cada operación crea un <code>trace_id</code> que viaja por web → API → RabbitMQ → worker.</p>
+      <p>• Formato OpenTelemetry; en local se ve en <b>Jaeger</b>.</p>
+      <p>• La pestaña <i>Actividad</i> del admin junta estado del pedido, correo y blockchain en un solo lugar.</p>
+      <p>• Si Jaeger no está, el sistema funciona igual.</p></div>
+  </div>
+  <div class="foot"><span>UCH-FyD · Guía de arquitectura</span><span>6</span></div>
+</section>
+
+<!-- ============ 9. DESPLIEGUE ============ -->
+<section class="page">
+  <h2><span class="n">9</span>Cómo se ejecuta: local y nube</h2>
+  <svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg">
+    <rect x="0" y="0" width="360" height="296" rx="12" fill="#f2f6fa" stroke="#94a3b8"/>
+    <text x="180" y="26" text-anchor="middle" font-size="13" font-weight="700" fill="#17324d">Local (desarrollo)</text>
+    <g font-size="10.5" text-anchor="middle">
+      <rect x="20" y="42" width="320" height="64" rx="8" fill="#17324d"/><text x="180" y="64" fill="#fff" font-weight="700">Apps Node + Python + Web (Vite)</text><text x="180" y="82" fill="#cbd5e1" font-size="10">un comando: npm run dev:local (mise)</text><text x="180" y="97" fill="#94a3b8" font-size="9.5">node 24 LTS fijado en .mise.toml</text>
+      <rect x="20" y="118" width="320" height="100" rx="8" fill="#fff" stroke="#94a3b8"/><text x="180" y="138" fill="#17324d" font-weight="700">Docker Compose</text>
+      <rect x="30" y="148" width="94" height="26" rx="5" fill="#e6eef7"/><text x="77" y="165" fill="#17324d" font-size="10">PostgreSQL</text>
+      <rect x="133" y="148" width="94" height="26" rx="5" fill="#e6f5ec"/><text x="180" y="165" fill="#17324d" font-size="10">MongoDB</text>
+      <rect x="236" y="148" width="94" height="26" rx="5" fill="#fff4de"/><text x="283" y="165" fill="#17324d" font-size="10">RabbitMQ</text>
+      <rect x="30" y="182" width="94" height="26" rx="5" fill="#e6f5ec"/><text x="77" y="199" fill="#17324d" font-size="10">Mailpit</text>
+      <rect x="133" y="182" width="94" height="26" rx="5" fill="#eee9ff"/><text x="180" y="199" fill="#17324d" font-size="10">Jaeger</text>
+      <rect x="236" y="182" width="94" height="26" rx="5" fill="#fdecea"/><text x="283" y="199" fill="#17324d" font-size="10">Hardhat</text>
+      <text x="180" y="248" fill="#475569" font-size="10">Correos capturados por Mailpit</text><text x="180" y="264" fill="#475569" font-size="10">Blockchain en red local (chain 31337)</text><text x="180" y="280" fill="#475569" font-size="10">Credenciales solo de desarrollo</text>
+    </g>
+    <rect x="400" y="0" width="360" height="296" rx="12" fill="#eef6ff" stroke="#2b6cb0"/>
+    <text x="580" y="26" text-anchor="middle" font-size="13" font-weight="700" fill="#17324d">Nube (Railway · producción)</text>
+    <g font-size="10.5" text-anchor="middle">
+      <rect x="420" y="42" width="320" height="64" rx="8" fill="#2b6cb0"/><text x="580" y="64" fill="#fff" font-weight="700">8 servicios, un contenedor cada uno</text><text x="580" y="82" fill="#dbeafe" font-size="10">web · identity · catalog · commerce</text><text x="580" y="97" fill="#dbeafe" font-size="10">outbox · notifications · blockchain · ai-analytics</text>
+      <rect x="420" y="118" width="320" height="100" rx="8" fill="#fff" stroke="#2b6cb0"/><text x="580" y="138" fill="#17324d" font-weight="700">Servicios administrados</text>
+      <rect x="430" y="148" width="94" height="26" rx="5" fill="#e6eef7"/><text x="477" y="165" fill="#17324d" font-size="10">PostgreSQL</text>
+      <rect x="533" y="148" width="94" height="26" rx="5" fill="#e6f5ec"/><text x="580" y="165" fill="#17324d" font-size="10">MongoDB</text>
+      <rect x="636" y="148" width="94" height="26" rx="5" fill="#fff4de"/><text x="683" y="165" fill="#17324d" font-size="10">RabbitMQ</text>
+      <rect x="430" y="182" width="145" height="26" rx="5" fill="#e6f5ec"/><text x="502" y="199" fill="#17324d" font-size="10">Resend (correo, API HTTP)</text>
+      <rect x="585" y="182" width="145" height="26" rx="5" fill="#fdecea"/><text x="657" y="199" fill="#17324d" font-size="10">Sepolia (blockchain)</text>
+      <text x="580" y="248" fill="#475569" font-size="10">Todo se construye desde la raíz del repo</text><text x="580" y="264" fill="#475569" font-size="10">con 3 Dockerfiles (node, web, ai-analytics)</text><text x="580" y="280" fill="#475569" font-size="10">Push a main = redeploy automático</text>
+    </g>
+  </svg>
+  <div class="grid g2" style="margin-top:8px">
+    <div class="card"><h4>Por qué Docker</h4><p>Cada servicio se empaqueta con lo que necesita. Corre igual en la laptop que en la nube, y escalar es lanzar más copias.</p></div>
+    <div class="card"><h4>Por qué correo por API (Resend)</h4><p>El plan de Railway usado bloquea SMTP saliente. La API HTTP evita el problema; el adaptador permite cambiar de proveedor.</p></div>
+  </div>
+
+  <h2 style="margin-top:12px"><span class="n">10</span>Estado actual y próximos pasos</h2>
+  <div class="grid g2">
+    <div class="card"><h4 style="color:var(--teal)">✔ Funciona</h4>
+      <p>Registro/activación/login · catálogo e inventario · pedidos multiartículo y cancelación · correo · trazas · anclaje blockchain · pronóstico IA · pestaña Actividad · despliegue en Railway con contrato en Sepolia.</p></div>
+    <div class="card"><h4 style="color:var(--amber)">… Pendiente / a mejorar</h4>
+      <p>Cerrar bien los procesos del arranque local · correo con dominio verificado · rate limit de Identidad detrás del proxy (hoy ve la IP del proxy) · prueba de carga (500 usuarios) y auto-scaling: <b>no están demostrados todavía</b>.</p></div>
+  </div>
+  <div class="note" style="margin-top:12px"><b>Resumen en una frase:</b> una web habla con APIs chicas y especializadas; cuando se confirma un pedido, el sistema lo guarda de forma segura y <i>después</i>, por mensajes, avisa al cliente, aprende de la demanda y deja una huella inalterable en blockchain.</div>
+  <div class="foot"><span>UCH-FyD · Guía de arquitectura</span><span>7</span></div>
+</section>
+
+</body>
+</html>
