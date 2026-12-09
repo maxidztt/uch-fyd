@@ -24,7 +24,6 @@ async function findBusyApplicationPorts() {
     ['Identidad', Number(process.env.IDENTITY_PORT ?? 3001)],
     ['Catálogo', Number(process.env.CATALOG_PORT ?? 3002)],
     ['Comercio', Number(process.env.COMMERCE_PORT ?? 3003)],
-    ['Analítica e IA', 3004],
     ['Hardhat', 8545],
     ...(includeWeb ? [['Web', 5173]] : []),
   ];
@@ -158,7 +157,6 @@ try {
     start('catalog', 'dev:catalog', /Server listening at http/),
     start('commerce', 'dev:commerce', /Server listening at http/),
     start('notifications', 'dev:notifications', /Consumidor de notificaciones conectado/),
-    start('ai-analytics', 'dev:ai-analytics', /Uvicorn running on/),
     start('blockchain-audit', 'dev:blockchain-audit', /Consumidor blockchain conectado/),
   ];
   await Promise.all(readiness);
@@ -176,3 +174,4 @@ try {
   console.error(`No se pudo iniciar el sistema local: ${error instanceof Error ? error.message : error}`);
   stop(1);
 }
+

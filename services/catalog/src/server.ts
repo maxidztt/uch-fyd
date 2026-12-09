@@ -16,6 +16,7 @@ type Product = {
   createdAt?: Date;
 };
 type ProductBody = { code: string; name: string; description?: string; unitPrice: string };
+type AssistantMatch = { productId: string; reason: string };
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL ?? 'postgresql://uchfyd:uchfyd_dev_only@localhost:5432/uchfyd',
@@ -67,6 +68,47 @@ app.get('/api/v1/catalog/products', async () => {
     `${selectProduct} WHERE p.is_active = true ORDER BY p.name ASC`,
   );
   return { products: result.rows };
+});
+
+app.post<{ Body: { query?: string } }>('/api/v1/catalog/assistant', async (request, reply) => {
+  const query = typeof request.body?.query === 'string' ? request.body.query.trim() : '';
+  if (!query || query.length > 500) return sendError(reply, 400, 'INVALID_QUERY', 'Describí qué necesitás en hasta 500 caracteres.');
+  const result = await pool.query<Product>(`${selectProduct} WHERE p.is_active = true AND COALESCE(i.available_units, 0) > 0 ORDER BY p.name ASC`);
+  const products = result.rows;
+  if (products.length === 0) return { products: [], source: 'catalog' };
+  const fallback = () => {
+    const terms = query.toLocaleLowerCase('es').split(/[^\p{L}\p{N}]+/u).filter(term => term.length >= 3);
+    const matches = products.map(product => {
+      const text = `${product.name} ${product.description} ${product.code}`.toLocaleLowerCase('es');
+      const score = terms.reduce((total, term) => total + (text.includes(term) ? 1 : 0), 0);
+      return { product, score };
+    }).filter(item => item.score > 0).sort((a, b) => b.score - a.score || a.product.name.localeCompare(b.product.name, 'es')).slice(0, 3);
+    return { products: matches.map(item => ({ ...item.product, reason: 'Coincide con los términos de tu consulta.' })), source: 'fallback' };
+  };
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) return fallback();
+  try {
+    const model = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
+    const prompt = [
+      'Sos un asistente de catálogo. Interpretá la necesidad del usuario y elegí únicamente productos disponibles de la lista.',
+      'No inventes productos. Respondé SOLO JSON válido con esta forma: {"matches":[{"productId":"...","reason":"..."}]}. Máximo 3 coincidencias.',
+      `Necesidad del usuario: ${query}`,
+      `Productos disponibles: ${JSON.stringify(products.map(product => ({ productId: product.id, name: product.name, description: product.description, code: product.code })))}`,
+    ].join('\n');
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.1, responseMimeType: 'application/json' } }),
+    });
+    if (!response.ok) throw new Error(`Gemini HTTP ${response.status}`);
+    const payload = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+    const parsed = JSON.parse(payload.candidates?.[0]?.content?.parts?.[0]?.text ?? '') as { matches?: AssistantMatch[] };
+    const byId = new Map(products.map(product => [product.id, product]));
+    const matches = (parsed.matches ?? []).filter(match => byId.has(match.productId)).slice(0, 3).map(match => ({ ...byId.get(match.productId)!, reason: match.reason || 'Podría servir para lo que necesitás.' }));
+    return { products: matches, source: 'gemini' };
+  } catch (error) {
+    request.log.warn({ err: error }, 'Gemini no disponible; usando búsqueda local');
+    return fallback();
+  }
 });
 
 app.get('/api/v1/admin/catalog/products', { preHandler: requireAdmin }, async () => {

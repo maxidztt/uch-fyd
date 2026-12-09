@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import ActivityPanel from './ActivityPanel';
-import { analyticsApi, catalogApi, identityApi, inventoryApi, ordersApi, type DemandForecast, type Order, type Product, type Session, type User } from './api';
+import { catalogApi, identityApi, inventoryApi, ordersApi, type AssistantProduct, type Order, type Product, type Session, type User } from './api';
 
 const sessionStorageKey = 'uch-fyd.session.v1';
 
@@ -123,10 +123,9 @@ function TabNav<T extends string>({ tabs, value, onChange, label, idPrefix }: { 
   );
 }
 
-const adminTabs: TabItem<'manage' | 'users' | 'forecast' | 'activity'>[] = [
+const adminTabs: TabItem<'manage' | 'users' | 'activity'>[] = [
   { key: 'manage', label: 'Gestión' },
   { key: 'users', label: 'Usuarios' },
-  { key: 'forecast', label: 'Pronóstico IA' },
   { key: 'activity', label: 'Actividad' },
 ];
 
@@ -140,7 +139,6 @@ function AdminArea({ session }: { session: Session }) {
         <ManagePanel session={session} />
       </div>
       {view === 'users' && <div role="tabpanel" id="admin-panel-users" aria-labelledby="admin-tab-users"><UsersPanel session={session} /></div>}
-      {view === 'forecast' && <div role="tabpanel" id="admin-panel-forecast" aria-labelledby="admin-tab-forecast"><ForecastPanel session={session} /></div>}
       {view === 'activity' && <div role="tabpanel" id="admin-panel-activity" aria-labelledby="admin-tab-activity"><ActivityPanel session={session} /></div>}
     </>
   );
@@ -162,22 +160,6 @@ function ManagePanel({ session }: { session: Session }) {
       </main>
       <AdminOrders session={session} />
     </>
-  );
-}
-
-// Pestaña Pronóstico IA
-function ForecastPanel({ session }: { session: Session }) {
-  return (
-    <main className="dashboard">
-      <div className="page-heading">
-        <div>
-          <p className="eyebrow">Panel de administración</p>
-          <h1>Pronóstico IA</h1>
-          <p className="page-subtitle">Demanda estimada y sugerencia de reposición por artículo.</p>
-        </div>
-      </div>
-      <DemandForecastAdmin session={session} />
-    </main>
   );
 }
 
@@ -440,52 +422,6 @@ function UsersPanel({ session }: { session: Session }) {
   );
 }
 
-function DemandForecastAdmin({ session }: { session: Session }) {
-  const [products, setProducts] = useState<DemandForecast[]>([]);
-  const [generatedAt, setGeneratedAt] = useState('');
-  const [syntheticDemoEnabled, setSyntheticDemoEnabled] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const result = await analyticsApi.forecasts(session.accessToken);
-      setProducts(result.products);
-      setGeneratedAt(result.generatedAt);
-      setSyntheticDemoEnabled(result.syntheticDemoEnabled);
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'No se pudo generar el pronóstico.');
-    } finally {
-      setLoading(false);
-    }
-  }, [session.accessToken]);
-
-  useEffect(() => { void load(); }, [load]);
-
-  return (
-    <section className="content-card forecast-card">
-      <div className="section-heading">
-        <div><h2>Pronóstico y reposición</h2><p>Demanda estimada para los próximos 7 días. La sugerencia no modifica el stock.</p></div>
-        <button className="button button-secondary" onClick={() => void load()} disabled={loading}>{loading ? 'Calculando…' : 'Actualizar'}</button>
-      </div>
-      {generatedAt && <p className="forecast-meta">Calculado: {new Date(generatedAt).toLocaleString('es-AR')} · Random Forest con validación temporal.</p>}
-      {syntheticDemoEnabled && <div className="form-message success forecast-demo-note" role="status">Modo demo sintético activo. Los resultados marcados como sintéticos no representan ventas reales.</div>}
-      {error && <div className="form-message error" role="alert">{error}</div>}
-      {loading ? <div className="empty-state"><span className="loader" /> Calculando pronósticos…</div> : products.length === 0 ?
-        <div className="empty-state">No hay artículos activos para analizar.</div> :
-        <div className="forecast-list">{products.map(product => <article className="forecast-row" key={product.productId}>
-          <div className="forecast-product"><strong>{product.name}</strong><span>{product.code} · Stock actual: {product.availableUnits}</span></div>
-          {product.status === 'insufficient_data' ?
-            <div className="forecast-detail"><span className="pending-pill">Falta historial</span><small>{product.observedDays} días con ventas; se necesitan al menos 28.</small></div> :
-            <div className="forecast-detail">{product.dataSource === 'synthetic' && <span className="pending-pill">Datos sintéticos de demo</span>}<strong>{product.forecastUnits} u. previstas</strong><span>{product.recommendedUnits === 0 ? 'Sin reposición sugerida' : `Reponer ${product.recommendedUnits} u.`}</span><small>{product.dataSource === 'synthetic' ? `${product.realObservedDays} días reales con ventas · Error en datos sintéticos: ${product.mae} u./día` : `Error medio en validación: ${product.mae} u./día`}</small></div>}
-        </article>)}</div>}
-      <p className="forecast-footnote">La recomendación cubre la demanda estimada de 7 días menos las existencias actuales. Revisala antes de realizar una compra.</p>
-    </section>
-  );
-}
-
 function CatalogAdmin({ session }: { session: Session }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -597,6 +533,9 @@ function CustomerDashboard({ session }: { session: Session }) {
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [assistantQuery, setAssistantQuery] = useState('');
+  const [assistantResults, setAssistantResults] = useState<AssistantProduct[]>([]);
+  const [assistantNotice, setAssistantNotice] = useState('');
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
   const [clientSessionId] = useState(() => {
     const key = 'uch-fyd.client-session.v1';
@@ -610,6 +549,24 @@ function CustomerDashboard({ session }: { session: Session }) {
       .catch(loadError => setError(loadError instanceof Error ? loadError.message : 'No se pudo cargar el catálogo.'))
       .finally(() => setLoading(false));
   }, []);
+
+  async function askAssistant(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const query = assistantQuery.trim().toLocaleLowerCase('es');
+    if (!query) {
+      setAssistantResults([]);
+      setAssistantNotice('Escribí qué necesitás para buscar en el catálogo.');
+      return;
+    }
+    try {
+      const result = await catalogApi.assistant(query);
+      setAssistantResults(result.products);
+      setAssistantNotice(result.products.length ? `Encontré ${result.products.length} producto(s) que podrían servirte.` : 'No encontré coincidencias disponibles. Probá describiendo el uso o la categoría.');
+    } catch (error) {
+      setAssistantResults([]);
+      setAssistantNotice(error instanceof Error ? error.message : 'No se pudo consultar el asistente.');
+    }
+  }
   const loadOrders = useCallback(async () => {
     try { const result = await ordersApi.list(session.accessToken); setOrders(result.orders); }
     catch (loadError) { setHistoryError(loadError instanceof Error ? loadError.message : 'No se pudieron cargar tus pedidos.'); }
@@ -653,6 +610,15 @@ function CustomerDashboard({ session }: { session: Session }) {
       <TabNav tabs={customerTabs} value={tab} onChange={setTab} label="Secciones del cliente" idPrefix="customer" />
       {/* Ambos paneles quedan montados (ocultos) para conservar el carrito al cambiar de pestaña */}
       <div role="tabpanel" id="customer-panel-new" aria-labelledby="customer-tab-new" hidden={tab !== 'new'}>
+      <section className="content-card assistant-card">
+        <div className="section-heading"><div><p className="eyebrow">Asistente de productos</p><h2>¿Qué necesitás?</h2><p>Describí lo que buscás y te muestro productos reales del catálogo.</p></div></div>
+        <form className="assistant-form" onSubmit={askAssistant}>
+          <input aria-label="Qué necesitás" value={assistantQuery} onChange={event => setAssistantQuery(event.target.value)} placeholder="Ej.: algo para limpiar una pileta" />
+          <button className="button button-primary" type="submit">Buscar productos</button>
+        </form>
+        {assistantNotice && <p className="assistant-notice" role="status">{assistantNotice}</p>}
+        {assistantResults.length > 0 && <div className="assistant-results">{assistantResults.map(product => <article className="assistant-result" key={product.id}><div><strong>{product.name}</strong><span>{product.reason}</span></div><button className="button button-secondary button-small" type="button" onClick={() => setCart(current => ({ ...current, [product.id]: Math.min(product.availableUnits, (current[product.id] ?? 0) + 1) }))}>Agregar</button></article>)}</div>}
+      </section>
       <section className="content-card">
         <div className="section-heading"><div><h2>Catálogo</h2><p>Artículos disponibles para consultar.</p></div></div>
         {error && <div className="form-message error catalog-message" role="alert">{error}</div>}

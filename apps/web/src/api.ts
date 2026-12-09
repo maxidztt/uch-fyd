@@ -28,6 +28,7 @@ export type Product = {
   availableUnits: number;
   isActive?: boolean;
 };
+export type AssistantProduct = Product & { reason: string };
 
 export type Order = {
   id: string;
@@ -135,6 +136,7 @@ export const catalogApi = {
   ),
   create: (body: Pick<Product, 'code' | 'name' | 'description' | 'unitPrice'>, accessToken: string) =>
     request<{ product: Product }>(catalogBase, '/api/v1/admin/catalog/products', { method: 'POST', body: JSON.stringify(body) }, accessToken),
+  assistant: (query: string) => request<{ products: AssistantProduct[]; source: 'gemini' | 'fallback' | 'catalog' }>(catalogBase, '/api/v1/catalog/assistant', { method: 'POST', body: JSON.stringify({ query }) }),
 };
 
 export const inventoryApi = {
