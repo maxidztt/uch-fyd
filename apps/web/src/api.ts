@@ -3,6 +3,12 @@ const catalogBase = import.meta.env.VITE_CATALOG_API_URL ?? 'http://localhost:30
 const commerceBase = import.meta.env.VITE_COMMERCE_API_URL ?? 'http://localhost:3003';
 const analyticsBase = import.meta.env.VITE_ANALYTICS_API_URL ?? 'http://localhost:3004';
 
+function randomId(): string {
+  return typeof crypto?.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
 export type User = {
   id: string;
   displayName: string;
@@ -80,7 +86,7 @@ type ApiError = { error?: { code?: string; message?: string }; detail?: string }
 function getClientSessionId(): string {
   const key = 'uch-fyd.client-session.v1';
   let value = sessionStorage.getItem(key);
-  if (!value) { value = crypto.randomUUID(); sessionStorage.setItem(key, value); }
+  if (!value) { value = randomId(); sessionStorage.setItem(key, value); }
   return value;
 }
 
@@ -88,7 +94,7 @@ async function request<T>(base: string, path: string, options: RequestInit = {},
   const headers = new Headers(options.headers);
   if (options.body) headers.set('Content-Type', 'application/json');
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
-  const traceId = headers.get('X-Trace-Id') ?? crypto.randomUUID().replaceAll('-', '');
+  const traceId = headers.get('X-Trace-Id') ?? randomId().replaceAll('-', '');
   headers.set('X-Trace-Id', traceId);
   headers.set('X-Client-Session-Id', headers.get('X-Client-Session-Id') ?? getClientSessionId());
 

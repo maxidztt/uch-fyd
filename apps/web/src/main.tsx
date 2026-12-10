@@ -5,7 +5,10 @@ import './styles.css';
 
 const clientSessionKey = 'uch-fyd.client-session.v1';
 if (!sessionStorage.getItem(clientSessionKey)) {
-  sessionStorage.setItem(clientSessionKey, crypto.randomUUID());
+  const sessionId = typeof crypto?.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  sessionStorage.setItem(clientSessionKey, sessionId);
 }
 
 createRoot(document.getElementById('root')!).render(
