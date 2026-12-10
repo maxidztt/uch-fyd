@@ -3,7 +3,7 @@ const catalogBase = import.meta.env.VITE_CATALOG_API_URL ?? 'http://localhost:30
 const commerceBase = import.meta.env.VITE_COMMERCE_API_URL ?? 'http://localhost:3003';
 const analyticsBase = import.meta.env.VITE_ANALYTICS_API_URL ?? 'http://localhost:3004';
 
-function randomId(): string {
+export function randomId(): string {
   return typeof crypto?.randomUUID === 'function'
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
