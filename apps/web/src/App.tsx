@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import ActivityPanel from './ActivityPanel';
-import { catalogApi, identityApi, inventoryApi, ordersApi, type AssistantProduct, type Order, type Product, type Session, type User } from './api';
+import { catalogApi, identityApi, inventoryApi, ordersApi, randomId, type AssistantProduct, type Order, type Product, type Session, type User } from './api';
 
 const sessionStorageKey = 'uch-fyd.session.v1';
 
@@ -536,11 +536,11 @@ function CustomerDashboard({ session }: { session: Session }) {
   const [assistantQuery, setAssistantQuery] = useState('');
   const [assistantResults, setAssistantResults] = useState<AssistantProduct[]>([]);
   const [assistantNotice, setAssistantNotice] = useState('');
-  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+  const [idempotencyKey, setIdempotencyKey] = useState(() => randomId());
   const [clientSessionId] = useState(() => {
     const key = 'uch-fyd.client-session.v1';
     let value = sessionStorage.getItem(key);
-    if (!value) { value = crypto.randomUUID(); sessionStorage.setItem(key, value); }
+    if (!value) { value = randomId(); sessionStorage.setItem(key, value); }
     return value;
   });
   const totalItems = Object.values(cart).reduce((sum, quantity) => sum + quantity, 0);
@@ -575,11 +575,11 @@ function CustomerDashboard({ session }: { session: Session }) {
 
   async function checkout() {
     setBusy(true); setError(''); setNotice('');
-    const traceId = crypto.randomUUID().replaceAll('-', '');
+    const traceId = randomId().replaceAll('-', '');
     try {
       const result = await ordersApi.create(Object.entries(cart).map(([productId, quantity]) => ({ productId, quantity })), session.accessToken, idempotencyKey, clientSessionId, traceId);
       setNotice(`Pedido confirmado. Código ${result.order.id.slice(0, 8)} · Seguimiento ${result.traceId}`);
-      setCart({}); setIdempotencyKey(crypto.randomUUID());
+      setCart({}); setIdempotencyKey(randomId());
       const refreshed = await catalogApi.list(); setProducts(refreshed.products);
       await loadOrders();
     } catch (checkoutError) {
