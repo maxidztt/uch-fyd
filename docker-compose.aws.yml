@@ -1,0 +1,184 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./db/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mongo:
+    image: mongo:8
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.32
+    volumes:
+      - mailpit_data:/data
+
+  identity:
+    build:
+      context: .
+      dockerfile: docker/node.Dockerfile
+      args:
+        WORKSPACE: '@uchfyd/identity'
+    environment:
+      MONGODB_URL: mongodb://mongo:27017/uchfyd_identity
+      WEB_ORIGIN: ${WEB_ORIGIN}
+      JWT_ISSUER: uch-fyd-identity
+      JWT_PRIVATE_KEY_PATH: /run/uch-keys/private.pem
+      JWT_PUBLIC_KEY_PATH: /run/uch-keys/public.pem
+      ACCESS_TOKEN_TTL_SECONDS: 900
+    volumes:
+      - ./.aws-keys:/run/uch-keys:ro
+    depends_on:
+      mongo: { condition: service_healthy }
+    restart: unless-stopped
+
+  catalog:
+    build:
+      context: .
+      dockerfile: docker/node.Dockerfile
+      args:
+        WORKSPACE: '@uchfyd/catalog'
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      WEB_ORIGIN: ${WEB_ORIGIN}
+      JWT_ISSUER: uch-fyd-identity
+      JWT_PUBLIC_KEY_PATH: /run/uch-keys/public.pem
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      GEMINI_MODEL: ${GEMINI_MODEL}
+      CATALOG_PORT: 3002
+    volumes:
+      - ./.aws-keys:/run/uch-keys:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
+  commerce:
+    build:
+      context: .
+      dockerfile: docker/node.Dockerfile
+      args:
+        WORKSPACE: '@uchfyd/commerce'
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      WEB_ORIGIN: ${WEB_ORIGIN}
+      JWT_ISSUER: uch-fyd-identity
+      JWT_PUBLIC_KEY_PATH: /run/uch-keys/public.pem
+      COMMERCE_PORT: 3003
+    volumes:
+      - ./.aws-keys:/run/uch-keys:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    restart: unless-stopped
+
+  outbox:
+    build:
+      context: .
+      dockerfile: docker/node.Dockerfile
+      args:
+        WORKSPACE: '@uchfyd/commerce'
+    environment:
+      START_SCRIPT: start:outbox
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    restart: unless-stopped
+
+  notifications:
+    build:
+      context: .
+      dockerfile: docker/node.Dockerfile
+      args:
+        WORKSPACE: '@uchfyd/notifications'
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      MAILPIT_SEND_URL: http://mailpit:8025/api/v1/send
+      NOTIFICATION_FROM_EMAIL: no-reply@uch-fyd.local
+      NOTIFICATION_FROM_NAME: UCH-FyD
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      mailpit: { condition: service_started }
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+      args:
+        VITE_IDENTITY_API_URL: /identity
+        VITE_CATALOG_API_URL: /catalog
+        VITE_COMMERCE_API_URL: /commerce
+        VITE_ANALYTICS_API_URL: /analytics
+    environment:
+      PORT: 80
+    volumes:
+      - ./docker/web.aws.nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+    ports:
+      - "80:80"
+    depends_on:
+      - identity
+      - catalog
+      - commerce
+    restart: unless-stopped
+
+  bootstrap-admin:
+    profiles: ["bootstrap"]
+    build:
+      context: .
+      dockerfile: docker/node.Dockerfile
+      args:
+        WORKSPACE: '@uchfyd/identity'
+    command: ["npx", "tsx", "services/identity/src/bootstrap-admin.ts"]
+    environment:
+      MONGODB_URL: mongodb://mongo:27017/uchfyd_identity
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD}
+    depends_on:
+      mongo: { condition: service_healthy }
+
+volumes:
+  postgres_data:
+  mongo_data:
+  rabbitmq_data:
+  mailpit_data:
